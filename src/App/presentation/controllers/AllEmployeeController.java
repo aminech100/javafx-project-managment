@@ -62,7 +62,7 @@ public class AllEmployeeController implements  Initializable{
         int employeeCount = 0;
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();

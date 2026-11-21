@@ -99,7 +99,7 @@ public class AddEmployeeController implements Initializable {
 
     private void setEmployeeId() throws Exception{
 
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         Statement statement = connection.createStatement();
         String sql1 = "SELECT MAX(id) as id FROM EMPLOYEE";
@@ -130,7 +130,7 @@ public class AddEmployeeController implements Initializable {
         }
 
 
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         PreparedStatement ps = null;
         PreparedStatement psa = null;

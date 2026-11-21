@@ -69,7 +69,7 @@ public class IntroPageEmployee implements Initializable {
         projectCount = 0;
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
@@ -98,7 +98,7 @@ public class IntroPageEmployee implements Initializable {
     public void getEmployeeName(int id){
         String employeeName = "USER";
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();

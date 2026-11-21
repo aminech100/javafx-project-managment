@@ -65,7 +65,7 @@ public class LoginController implements Initializable {
 
         if(userRole.matches("ADMIN_AUTH")){
             try {
-                SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+                SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
                 Connection connection= singletonConnexionDB.getConnection();
                 Statement statement = connection.createStatement();
                 String sql = "SELECT * FROM ADMIN_AUTH WHERE username = '" + username.getText() + "' AND password = '" + password.getText() + "'";
@@ -102,7 +102,7 @@ public class LoginController implements Initializable {
 
         } else {
             try {
-                SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+                SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
                 Connection connection = singletonConnexionDB.getConnection();
                 Statement statement = connection.createStatement();
                 String sql = "SELECT * FROM EMPLOYEE_AUTH WHERE username = '" + username.getText() + "' AND password = '" + password.getText() + "'";

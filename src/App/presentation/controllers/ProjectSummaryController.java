@@ -138,7 +138,7 @@ public class ProjectSummaryController implements Initializable {
 
 
         try {
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
             Connection connection = singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();

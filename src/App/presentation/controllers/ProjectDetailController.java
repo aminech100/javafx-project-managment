@@ -192,7 +192,7 @@ public class ProjectDetailController implements Initializable {
         }
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
             PreparedStatement ps;
 
@@ -294,7 +294,7 @@ public class ProjectDetailController implements Initializable {
         tableview.getItems().clear();
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
@@ -341,7 +341,7 @@ public class ProjectDetailController implements Initializable {
         Task task = tableview.getSelectionModel().getSelectedItem();
         task.setTaskProgress(taskStringCellEditEvent.getNewValue());
 
-        SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
         Connection connection= singletonConnexionDB.getConnection();
 
         String sql = "UPDATE project_task SET progress= '"+task.getTaskProgress()+"' WHERE task_name='"+task.getTaskName()+"'";
@@ -370,7 +370,7 @@ public class ProjectDetailController implements Initializable {
     public void setProjectClient(String clientId) {
         this.projectClient.setVisible(false);
         String clientName = "";
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         try {
             Statement statement = connection.createStatement();
@@ -393,7 +393,7 @@ public class ProjectDetailController implements Initializable {
     public ChoiceBox<String> projectClient = new ChoiceBox<String>();
 
     public void getClientList() {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection= singletonConnexionDB.getConnection();
         try {
             Statement statement = connection.createStatement();
@@ -434,7 +434,7 @@ public class ProjectDetailController implements Initializable {
         int id = 0;
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
@@ -461,7 +461,7 @@ public class ProjectDetailController implements Initializable {
     public void DeleteTaskHandle(ActionEvent event) throws SQLException {
         if(event.getSource() == DeleteTaskButton) {
 
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Task selectedItem = tableview.getSelectionModel().getSelectedItem();
@@ -549,7 +549,7 @@ public class ProjectDetailController implements Initializable {
         if(event.getSource() == GanttChartButton){
 
             try {
-                SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+                SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
                 Connection connection= singletonConnexionDB.getConnection();
 
                 Statement statement = connection.createStatement();
@@ -576,7 +576,7 @@ public class ProjectDetailController implements Initializable {
             }
 
             try {
-                SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+                SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
                 Connection connection= singletonConnexionDB.getConnection();
 
                 Statement statement = connection.createStatement();

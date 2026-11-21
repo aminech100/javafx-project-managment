@@ -98,7 +98,7 @@ public class AddtaskController implements Initializable {
     }
 
     public void getDependencyList() {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         try {
             Statement statement = connection.createStatement();
@@ -120,7 +120,7 @@ public class AddtaskController implements Initializable {
     }
 
     public void getEmployeeList() {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection= singletonConnexionDB.getConnection();
         try {
             Statement statement = connection.createStatement();
@@ -196,7 +196,7 @@ public class AddtaskController implements Initializable {
             invalid_date_label.setText("");
         }
 
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection= singletonConnexionDB.getConnection();
 
         PreparedStatement ps = null;

@@ -119,7 +119,7 @@ public class AddClientController implements Initializable {
                 return;
             }
 
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
             Connection connection = singletonConnexionDB.getConnection();
             PreparedStatement ps = null;
 
@@ -152,7 +152,7 @@ public class AddClientController implements Initializable {
 
 
         try {
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
             Connection connection = singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
