@@ -1,5 +1,6 @@
 package App;
 
+import App.dao.repositories.mysql.MySqlClientRepository;
 import App.dao.entities.Project;
 import App.presentation.controllers.AllEmployeeController;
 import App.presentation.controllers.AddClientController;
@@ -23,6 +24,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -378,13 +380,18 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AddClientController addClientController = Loader.getController();
             addClientController.setUserRole(getUserRole());
             addClientController.setAdminId(getAdminId());
+            addClientController.setClientRepository(
+                    new MySqlClientRepository()
+            );
+            addClientController.refreshClientIdPreview();
 
             Parent p = Loader.getRoot();
             stage = (Stage) addClient.getScene().getWindow();
@@ -402,13 +409,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AllClientController allClientController = Loader.getController();
             allClientController.setUserRole(getUserRole());
             allClientController.setAdminId(getAdminId());
+            allClientController.setClientRepository(new MySqlClientRepository());
+            allClientController.refreshClients();
 
             Parent p = Loader.getRoot();
             stage = (Stage) allClientBtn.getScene().getWindow();

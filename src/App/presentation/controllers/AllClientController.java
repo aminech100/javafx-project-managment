@@ -1,8 +1,8 @@
 package App.presentation.controllers;
 
-import App.dao.entities.Client;
-import App.dao.*;
 import App.IntroPageAdmin;
+import App.dao.entities.Client;
+import App.dao.repositories.ClientRepository;
 import com.jfoenix.controls.JFXButton;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
@@ -15,10 +15,9 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class AllClientController implements Initializable {
@@ -56,38 +55,21 @@ public class AllClientController implements Initializable {
     public TableColumn<Client, String> phone;
     public TableColumn<Client, String> address;
 
-    private void getClientTableData(){
-        //Clear the all column data from table
-        clientTableView.getItems().clear();
-        int clientCount = 0;
+    private ClientRepository clientRepository;
 
+    public void setClientRepository(ClientRepository repository) {
+        this.clientRepository = Objects.requireNonNull(repository);
+    }
+
+    public void refreshClients() {
         try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT * FROM CLIENT";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                clientCount++;
-                String clientId = rs.getString("id");
-                String clientName = rs.getString("name");
-                String contactPerson = rs.getString("contact_person");
-                String phone = rs.getString("phone");
-                String address = rs.getString("address");
-
-                Client singleClient = new Client(clientId,clientName,contactPerson,phone,address);
-                clientTableView.getItems().add(singleClient);
-            }
-
-            statement.close();
-            connection.close();
+            clientTableView.getItems().setAll(clientRepository.findAll());
+            clientCountLabel.setText(
+                    "Total des clients : " + clientTableView.getItems().size()
+            );
+        } catch (IllegalStateException e) {
+            clientCountLabel.setText("Impossible de charger les clients.");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        clientCountLabel.setText("Total des clients : " + String.valueOf(clientCount) );
     }
 
     @Override
@@ -98,9 +80,6 @@ public class AllClientController implements Initializable {
         phone.setCellValueFactory(new PropertyValueFactory<>("phone"));
         address.setCellValueFactory(new PropertyValueFactory<>("address"));
         clientTableView.setEditable(true);
-
-        getClientTableData();
-
     }
 
     public void homeBackBtnAction(ActionEvent event) {
@@ -111,8 +90,9 @@ public class AllClientController implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             IntroPageAdmin introPageAdmin = Loader.getController();
@@ -136,13 +116,16 @@ public class AllClientController implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AddClientController addClientController = Loader.getController();
             addClientController.setAdminId(getAdminId());
             addClientController.setUserRole(getUserRole());
+            addClientController.setClientRepository(clientRepository);
+            addClientController.refreshClientIdPreview();
 
             Parent p = Loader.getRoot();
             stage = (Stage) AddClientBtn.getScene().getWindow();
