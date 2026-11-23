@@ -2,7 +2,6 @@ package App.presentation.controllers;
 
 import App.dao.entities.Client;
 import App.dao.repositories.ClientRepository;
-import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -11,28 +10,15 @@ import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
+import static App.presentation.controllers.JavaFxTestSupport.onJavaFxThread;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClientScreensTest {
-    @BeforeAll
-    static void startJavaFx() throws InterruptedException {
-        CountDownLatch ready = new CountDownLatch(1);
-        Platform.startup(() -> {
-            Platform.setImplicitExit(false);
-            ready.countDown();
-        });
-        assertTrue(ready.await(15, TimeUnit.SECONDS), "JavaFX did not start");
-    }
-
     @Test
     void keepsRepositoryWhenNavigatingBetweenClientScreens() throws Exception {
         onJavaFxThread(() -> {
@@ -112,20 +98,6 @@ class ClientScreensTest {
         FXMLLoader loader = new FXMLLoader(ClientScreensTest.class.getResource("../views/" + name + ".fxml"));
         loader.load();
         return loader;
-    }
-
-    private static void onJavaFxThread(ThrowingAction action) throws Exception {
-        FutureTask<Void> task = new FutureTask<>(() -> {
-            action.run();
-            return null;
-        });
-        Platform.runLater(task);
-        task.get(15, TimeUnit.SECONDS);
-    }
-
-    @FunctionalInterface
-    private interface ThrowingAction {
-        void run() throws Exception;
     }
 
     private static final class InMemoryClientRepository implements ClientRepository {

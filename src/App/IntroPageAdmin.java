@@ -1,7 +1,10 @@
 package App;
 
+import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.mysql.MySqlClientRepository;
+import App.dao.repositories.mysql.MySqlEmployeeRepository;
 import App.dao.entities.Project;
+import App.presentation.controllers.AddEmployeeController;
 import App.presentation.controllers.AllEmployeeController;
 import App.presentation.controllers.AddClientController;
 import App.presentation.controllers.AllClientController;
@@ -85,7 +88,8 @@ public class IntroPageAdmin implements Initializable {
     public TableColumn<Client, String> contactPerson;
 
 
-    private int projectCount, employeeCount, clientCount;
+    private int projectCount, clientCount;
+    private final EmployeeRepository employeeRepository = new MySqlEmployeeRepository();
 
     private Stage stage;
 
@@ -143,37 +147,13 @@ public class IntroPageAdmin implements Initializable {
         }
     }
 
-    private void getEmployeeTableData(){
-        employeeTableView.getItems().clear();
-        employeeCount = 0;
-
+    private void getEmployeeTableData() {
         try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT id, name, designation FROM EMPLOYEE";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                employeeCount++;
-                int emId = rs.getInt("id");
-                String employeeName = rs.getString("name");
-                String employeeDesignation = rs.getString("designation");
-
-                String employeeId = String.valueOf(emId);
-
-                Employee singleEmployee = new Employee(employeeId,employeeName,employeeDesignation);
-                employeeTableView.getItems().add(singleEmployee);
-            }
-
-            statement.close();
-            connection.close();
+            employeeTableView.getItems().setAll(employeeRepository.findAll());
+            employeeCountLabel.setText(String.valueOf(employeeTableView.getItems().size()));
+        } catch (IllegalStateException e) {
+            employeeCountLabel.setText("Indisponible");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        employeeCountLabel.setText(String.valueOf(employeeCount));
     }
 
     private void getClientTableData(){
@@ -330,13 +310,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AllEmployeeController allEmpController = Loader.getController();
             allEmpController.setUserRole(getUserRole());
             allEmpController.setAdminId(getAdminId());
+            allEmpController.setEmployeeRepository(employeeRepository);
+            allEmpController.refreshEmployees();
 
             Parent p = Loader.getRoot();
             stage = (Stage) allEmployeeBtn.getScene().getWindow();
@@ -348,30 +331,27 @@ public class IntroPageAdmin implements Initializable {
 
     public void addEmployeeBtnAction(ActionEvent event) {
         if (event.getSource() == addEmployeeBtn) {
-                FXMLLoader Loader = new FXMLLoader();
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("presentation/views/AddEmployee.fxml"));
+            Parent root;
+            try {
+                root = loader.load();
+            } catch (IOException | IllegalStateException e) {
+                e.printStackTrace();
+                return;
+            }
 
-                Loader.setLocation(getClass().getResource("presentation/views/AddEmployee.fxml"));
+            AddEmployeeController controller = loader.getController();
+            controller.setAdminId(getAdminId());
+            controller.setUserRole(getUserRole());
+            controller.setEmployeeRepository(employeeRepository);
+            controller.refreshEmployeeIdPreview();
 
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-//                Parent p = Loader.getRoot();
-//                stage = (Stage) btnAddEmployee.getScene().getWindow();
-//                Scene scene = new Scene(p);
-//                stage.setScene(scene);
-//                stage.showAndWait();
-
-                Parent p = Loader.getRoot();
-                Stage stage = new Stage();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.showAndWait();
+            Stage addEmployeeStage = new Stage();
+            addEmployeeStage.setScene(new Scene(root));
+            addEmployeeStage.showAndWait();
         }
     }
-    
+
     public void addClientBtnAction(ActionEvent event) {
         if(event.getSource() == addClient){
             FXMLLoader Loader = new FXMLLoader();
