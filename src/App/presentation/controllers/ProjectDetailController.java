@@ -2,7 +2,7 @@ package App.presentation.controllers;
 
 import java.io.IOException;
 import java.net.URL;
-import java.sql.*;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -16,6 +16,8 @@ import App.dao.entities.Client;
 import App.dao.entities.Task;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.EmployeeRepository;
+import App.dao.repositories.TaskRepository;
 import App.dao.repositories.ProjectRepository.NewProject;
 import App.dao.repositories.ProjectRepository.ProjectSummary;
 import App.chart.DateAxis;
@@ -28,7 +30,6 @@ import javafx.scene.chart.XYChart;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
-import App.dao.*;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -73,15 +74,21 @@ public class ProjectDetailController implements Initializable {
     private int employeeId;
     private ProjectRepository projectRepository;
     private ClientRepository clientRepository;
+    private TaskRepository taskRepository;
+    private EmployeeRepository employeeRepository;
+    private int persistedProjectId;
     private ProjectMode mode = ProjectMode.UNINITIALIZED;
 
     private enum ProjectMode {
         UNINITIALIZED, CREATING, SAVING, EXISTING
     }
 
-    public void setRepositories(ProjectRepository projects, ClientRepository clients) {
+    public void setRepositories(ProjectRepository projects, ClientRepository clients,
+                                TaskRepository tasks, EmployeeRepository employees) {
         projectRepository = Objects.requireNonNull(projects);
         clientRepository = Objects.requireNonNull(clients);
+        taskRepository = Objects.requireNonNull(tasks);
+        employeeRepository = Objects.requireNonNull(employees);
     }
 
     public String getUserRole() {
@@ -188,6 +195,7 @@ public class ProjectDetailController implements Initializable {
             return;
         }
 
+        persistedProjectId = 0;
         mode = ProjectMode.CREATING;
         try {
             setProjectID(Integer.toString(projectRepository.suggestNextId()));
@@ -200,6 +208,7 @@ public class ProjectDetailController implements Initializable {
     public void showExistingProject(ProjectSummary summary) {
         mode = ProjectMode.EXISTING;
         var project = summary.project();
+        persistedProjectId = project.id();
         setProjectID(Integer.toString(project.id()));
         setProjectName(project.name());
         setStart_date(project.startDate());
@@ -265,6 +274,7 @@ public class ProjectDetailController implements Initializable {
             return;
         }
 
+        persistedProjectId = projectId;
         mode = ProjectMode.EXISTING;
         invalid_date_label.setVisible(false);
         getProjectName().setDisable(true);
@@ -315,98 +325,81 @@ public class ProjectDetailController implements Initializable {
 
     @FXML
     private void AddTask(ActionEvent event) {
-        if (event.getSource() == btnAddTask) {
+        if (event.getSource() != btnAddTask || !"ADMIN_AUTH".equals(getUserRole())) {
+            return;
+        }
+        if (persistedProjectId <= 0) {
+            showProjectError("Enregistrez le projet avant d'ajouter une tâche.");
+            return;
+        }
 
-            FXMLLoader Loader = new FXMLLoader();
-
-            //load up OTHER FXML document
-
-            Loader.setLocation(getClass().getResource("../views/addtask.fxml"));
-            try{
-                Loader.load();
-            } catch (Exception e){
-                e.printStackTrace();
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/addtask.fxml"));
+        try {
+            Parent root = loader.load();
+            AddtaskController controller = loader.getController();
+            controller.openProject(persistedProjectId, getProjectName().getText(), taskRepository, employeeRepository);
+            Stage taskStage = new Stage();
+            taskStage.setTitle("Ajouter une tâche");
+            taskStage.setScene(new Scene(root));
+            taskStage.showAndWait();
+            if (controller.wasCreated()) {
+                getTableData();
             }
-
-            AddtaskController addtaskController = Loader.getController();
-            addtaskController.setProjectName(getProjectName());
-            addtaskController.setProject_id_task(getProjectID());
-            addtaskController.getDependencyList();
-            addtaskController.getEmployeeList();
-
-            Parent p = Loader.getRoot();
-            Stage stage = new Stage();
-            Scene scene = new Scene(p);
-            stage.setTitle("Ajouter une tâche");
-            stage.setScene(scene);
-            stage.showAndWait();
-
+        } catch (IOException | IllegalStateException e) {
+            showProjectError("Impossible d'ouvrir le formulaire de tâche.");
         }
     }
 
-    public void getTableData(){
-        //Clear the all column data from table
-        tableview.getItems().clear();
-
-        try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String taskSql = "SELECT task_name, task_time, task_start_date, task_end_date, progress, color, dependency, EMPLOYEE.name as assignedName FROM PROJECT_TASK JOIN EMPLOYEE ON PROJECT_TASK.assigned = EMPLOYEE.id WHERE PROJECT_TASK.id="+getProjectID().getText();
-            ResultSet taskResultSet = statement.executeQuery(taskSql);
-
-            while (taskResultSet.next()) {
-                String task_name = taskResultSet.getString("task_name");
-                String time = taskResultSet.getString("task_time");
-                String task_start_date = taskResultSet.getString("task_start_date");
-                String task_end_date = taskResultSet.getString("task_end_date");
-                String progress = taskResultSet.getString("progress");
-                String color = taskResultSet.getString("color");
-                String dependency = taskResultSet.getString("dependency");
-                String assigned = taskResultSet.getString("assignedName");
-
-                Task task = new Task.Builder(task_name)
-                        .taskTime(time)
-                        .taskStartDate(task_start_date)
-                        .taskEndDate(task_end_date)
-                        .taskProgress(progress)
-                        .taskColor(color)
-                        .taskDependency(dependency)
-                        .taskAssigned(assigned)
-                        .build();
-                tableview.getItems().add(task);
-            }
-            taskResultSet.close();
-            statement.close();
-            connection.close();
+    public void getTableData() {
+        if (persistedProjectId <= 0) {
+            return;
         }
-        catch (Exception e){
-            e.printStackTrace();
+        try {
+            tableview.getItems().setAll(taskRepository.findByProjectId(persistedProjectId));
+        } catch (IllegalStateException e) {
+            showProjectError("Impossible de charger les tâches.");
         }
     }
 
     public void LoadTaskHandle(ActionEvent event) {
-        if(event.getSource() == LoadTaskButton) {
+        if (event.getSource() == LoadTaskButton) {
             getTableData();
         }
     }
 
-    public void onEditProgress(TableColumn.CellEditEvent<Task,String> taskStringCellEditEvent) throws SQLException {
-        Task task = tableview.getSelectionModel().getSelectedItem();
-        task.setTaskProgress(taskStringCellEditEvent.getNewValue());
+    public void onEditProgress(TableColumn.CellEditEvent<Task, String> event) {
+        if (!"ADMIN_AUTH".equals(getUserRole()) || persistedProjectId <= 0 || event.getRowValue() == null) {
+            tableview.refresh();
+            return;
+        }
+        Task task = event.getRowValue();
+        String progress = event.getNewValue();
+        if (progress == null || progress.length() > 100) {
+            showProjectError("Progression invalide.");
+            tableview.refresh();
+            return;
+        }
+        try {
+            if (reportMutation(taskRepository.updateProgress(persistedProjectId, task.getTaskName(), progress))) {
+                task.setTaskProgress(progress);
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            showProjectError("Impossible de modifier la progression.");
+        } finally {
+            tableview.refresh();
+        }
+    }
 
-        SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-        Connection connection= singletonConnexionDB.getConnection();
-
-        String sql = "UPDATE project_task SET progress= '"+task.getTaskProgress()+"' WHERE task_name='"+task.getTaskName()+"'";
-
-        Statement statement = connection.createStatement();
-
-        statement.executeUpdate(sql);
-
-        statement.close();
-        connection.close();
+    private boolean reportMutation(TaskRepository.MutationResult result) {
+        switch (result) {
+            case APPLIED -> {
+                invalid_date_label.setVisible(false);
+                return true;
+            }
+            case NOT_FOUND -> showProjectError("Tâche introuvable.");
+            case AMBIGUOUS -> showProjectError("Plusieurs tâches portent ce nom dans le projet.");
+        }
+        return false;
     }
 
     public JFXTextField ClientNameText;
@@ -451,20 +444,20 @@ public class ProjectDetailController implements Initializable {
         }
     }
 
-    public void DeleteTaskHandle(ActionEvent event) throws SQLException {
-        if(event.getSource() == DeleteTaskButton) {
-
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Task selectedItem = tableview.getSelectionModel().getSelectedItem();
-            tableview.getItems().remove(selectedItem);
-
-            PreparedStatement st = connection.prepareStatement("DELETE FROM project_task WHERE task_name = '" + selectedItem.getTaskName() + "';");
-            st.executeUpdate();
-
-            st.close();
-            connection.close();
+    public void DeleteTaskHandle(ActionEvent event) {
+        if (event.getSource() != DeleteTaskButton || !"ADMIN_AUTH".equals(getUserRole()) || persistedProjectId <= 0) {
+            return;
+        }
+        Task selected = tableview.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            return;
+        }
+        try {
+            if (reportMutation(taskRepository.delete(persistedProjectId, selected.getTaskName()))) {
+                tableview.getItems().remove(selected);
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            showProjectError("Impossible de supprimer la tâche.");
         }
     }
 
@@ -477,7 +470,7 @@ public class ProjectDetailController implements Initializable {
         try {
             Parent root = loader.load();
             ProjectSummaryController controller = loader.getController();
-            controller.setRepositories(projectRepository, clientRepository);
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -499,7 +492,7 @@ public class ProjectDetailController implements Initializable {
         try {
             Parent root = loader.load();
             ProjectDetailController controller = loader.getController();
-            controller.setRepositories(projectRepository, clientRepository);
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.openNewProject();
@@ -520,10 +513,13 @@ public class ProjectDetailController implements Initializable {
 
         if(event.getSource() == GanttChartButton){
 
-            int projectId = parsePositiveId(getProjectID().getText());
+            if (persistedProjectId <= 0) {
+                showProjectError("Enregistrez le projet avant d'afficher le diagramme.");
+                return;
+            }
             ProjectRepository.ProjectDates projectDates;
             try {
-                projectDates = projectRepository.findDatesById(projectId).orElse(null);
+                projectDates = projectRepository.findDatesById(persistedProjectId).orElse(null);
             } catch (IllegalStateException e) {
                 showProjectError("Impossible de charger les dates du projet.");
                 return;
@@ -534,30 +530,16 @@ public class ProjectDetailController implements Initializable {
             }
 
             try {
-                SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-                Connection connection= singletonConnexionDB.getConnection();
-
-                Statement statement = connection.createStatement();
-                String sql = "SELECT task_name,task_start_date,task_end_date,color FROM project_task WHERE id = "+getProjectID().getText();
-                ResultSet rs = statement.executeQuery(sql);
-
-                while (rs.next()) {
-                    String TaskName = rs.getString("task_name");
-                    java.util.Date StartDate =  rs.getDate("task_start_date");
-                    java.util.Date EndDate = rs.getDate("task_end_date");
-                    String TaskColor = rs.getString("color");
-
-                    TaskColors.add(toRGBCode(Color.valueOf(TaskColor)));
-                    TaskNames.add(TaskName);
-                    startDates.add(StartDate);
-                    endDates.add(EndDate);
+                for (var task : taskRepository.findGanttTasksByProjectId(persistedProjectId)) {
+                    TaskColors.add(toRGBCode(Color.valueOf(task.color())));
+                    TaskNames.add(task.name());
+                    startDates.add(Date.valueOf(task.startDate()));
+                    endDates.add(Date.valueOf(task.endDate()));
                     ++count;
                 }
-                rs.close();
-                statement.close();
-            }
-            catch (Exception e){
-                e.printStackTrace();
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                showProjectError("Impossible de charger les tâches du diagramme.");
+                return;
             }
 
             final DateAxis xAxis = new DateAxis();
@@ -579,7 +561,7 @@ public class ProjectDetailController implements Initializable {
             yAxis.setLabel("");
             yAxis.setTickLabelFill(Color.GREEN);
             yAxis.setTickLabelGap(10);
-            yAxis.setCategories(FXCollections.observableList(TaskNames));
+            yAxis.setCategories(FXCollections.observableArrayList(TaskNames.stream().distinct().toList()));
 
             chart.setTitle(getProjectName().getText());
             chart.setLegendVisible(false);
@@ -644,8 +626,8 @@ public class ProjectDetailController implements Initializable {
         String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
         FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
         loader.setControllerFactory(type -> admin
-                ? new IntroPageAdmin(projectRepository, clientRepository)
-                : new IntroPageEmployee(projectRepository, clientRepository));
+                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository)
+                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository));
         return loader;
     }
 

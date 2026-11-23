@@ -8,6 +8,8 @@ import App.IntroPageAdmin;
 import App.IntroPageEmployee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.EmployeeRepository;
+import App.dao.repositories.TaskRepository;
 import App.dao.repositories.ProjectRepository.ProjectSummary;
 import com.jfoenix.controls.JFXButton;
 import javafx.event.ActionEvent;
@@ -61,10 +63,15 @@ public class ProjectSummaryController implements Initializable {
     }
     private ProjectRepository projectRepository;
     private ClientRepository clientRepository;
+    private TaskRepository taskRepository;
+    private EmployeeRepository employeeRepository;
 
-    public void setRepositories(ProjectRepository projects, ClientRepository clients) {
+    public void setRepositories(ProjectRepository projects, ClientRepository clients,
+                                TaskRepository tasks, EmployeeRepository employees) {
         projectRepository = Objects.requireNonNull(projects);
         clientRepository = Objects.requireNonNull(clients);
+        taskRepository = Objects.requireNonNull(tasks);
+        employeeRepository = Objects.requireNonNull(employees);
     }
 
     @FXML
@@ -77,7 +84,7 @@ public class ProjectSummaryController implements Initializable {
         try {
             Parent root = loader.load();
             ProjectSummaryController controller = loader.getController();
-            controller.setRepositories(projectRepository, clientRepository);
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -136,7 +143,7 @@ public class ProjectSummaryController implements Initializable {
         try {
             Parent root = loader.load();
             ProjectDetailController controller = loader.getController();
-            controller.setRepositories(projectRepository, clientRepository);
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -167,8 +174,8 @@ public class ProjectSummaryController implements Initializable {
         String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
         FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
         loader.setControllerFactory(type -> admin
-                ? new IntroPageAdmin(projectRepository, clientRepository)
-                : new IntroPageEmployee(projectRepository, clientRepository));
+                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository)
+                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository));
         try {
             Parent root = loader.load();
             if (admin) {

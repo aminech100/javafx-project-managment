@@ -46,7 +46,7 @@ class ProjectScreensTest {
             var repository = new FakeProjectRepository();
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
-            summary.setRepositories(repository, CLIENTS);
+            summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
             Accordion accordion = (Accordion) loader.getNamespace().get("accordion");
             ButtonBase create = (ButtonBase) loader.getNamespace().get("btnProjectDetail");
 
@@ -72,7 +72,7 @@ class ProjectScreensTest {
         onJavaFxThread(() -> {
             var repository = new FakeProjectRepository();
             FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/intropageemployee.fxml"));
-            loader.setControllerFactory(type -> new IntroPageEmployee(repository, CLIENTS));
+            loader.setControllerFactory(type -> new IntroPageEmployee(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES));
             Parent root = loader.load();
             IntroPageEmployee dashboard = loader.getController();
             dashboard.setEmployeeId(41);
@@ -102,7 +102,7 @@ class ProjectScreensTest {
             var repository = new FakeProjectRepository();
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
-            summary.setRepositories(repository, CLIENTS);
+            summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
             summary.setAdminId(51);
             summary.setUserRole("ADMIN_AUTH");
             summary.initializeProjects(summary.getUserRole());
@@ -186,7 +186,7 @@ class ProjectScreensTest {
             var repository = new FakeProjectRepository();
             FXMLLoader loader = load("projectdetail");
             ProjectDetailController form = loader.getController();
-            form.setRepositories(repository, CLIENTS);
+            form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
             form.setUserRole("ADMIN_AUTH");
             form.openNewProject();
             form.getStart_date().setValue(START);
@@ -233,7 +233,7 @@ class ProjectScreensTest {
         });
         Parent root = loader.load();
         ProjectDetailController detail = loader.getController();
-        detail.setRepositories(repository, CLIENTS);
+        detail.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
         detail.setUserRole(role);
         detail.setAdminId("ADMIN_AUTH".equals(role) ? userId : 0);
         detail.setEmployeeId("EMPLOYEE_AUTH".equals(role) ? userId : 0);
@@ -325,7 +325,7 @@ class ProjectScreensTest {
         onJavaFxThread(() -> {
             var repository = new FakeProjectRepository();
             ProjectDetailController form = load("projectdetail").getController();
-            form.setRepositories(repository, CLIENTS);
+            form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
             form.setUserRole("EMPLOYEE_AUTH");
             form.setEmployeeId(41);
             form.showExistingProject(new ProjectSummary(EMPLOYEE_PROJECT, 27, "Client - East"));
@@ -344,7 +344,7 @@ class ProjectScreensTest {
 
     private static ProjectDetailController newProject(FakeProjectRepository repository) throws IOException {
         ProjectDetailController form = load("projectdetail").getController();
-        form.setRepositories(repository, CLIENTS);
+        form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
         form.setUserRole("ADMIN_AUTH");
         form.openNewProject();
         return form;

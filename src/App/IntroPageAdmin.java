@@ -2,6 +2,8 @@ package App;
 
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
+import App.dao.repositories.mysql.MySqlTaskRepository;
 import App.dao.repositories.mysql.MySqlProjectRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.mysql.MySqlClientRepository;
@@ -94,16 +96,21 @@ public class IntroPageAdmin implements Initializable {
     private int clientCount;
     private final ProjectRepository projectRepository;
     private final ClientRepository projectClients;
+    private final TaskRepository taskRepository;
 
     public IntroPageAdmin() {
-        this(new MySqlProjectRepository(), new MySqlClientRepository());
+        this(new MySqlProjectRepository(), new MySqlClientRepository(),
+                new MySqlTaskRepository(), new MySqlEmployeeRepository());
     }
 
-    public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients) {
+    public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients,
+                        TaskRepository taskRepository, EmployeeRepository employeeRepository) {
         this.projectRepository = projectRepository;
         this.projectClients = projectClients;
+        this.taskRepository = taskRepository;
+        this.employeeRepository = employeeRepository;
     }
-    private final EmployeeRepository employeeRepository = new MySqlEmployeeRepository();
+    private final EmployeeRepository employeeRepository;
 
     private Stage stage;
 
@@ -259,7 +266,7 @@ public class IntroPageAdmin implements Initializable {
             ProjectSummaryController projectSummaryController = Loader.getController();
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setAdminId(getAdminId());
-            projectSummaryController.setRepositories(projectRepository, projectClients);
+            projectSummaryController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();
@@ -287,7 +294,7 @@ public class IntroPageAdmin implements Initializable {
             ProjectDetailController projectDetailController = Loader.getController();
             projectDetailController.setUserRole(getUserRole());
             projectDetailController.setAdminId(getAdminId());
-            projectDetailController.setRepositories(projectRepository, projectClients);
+            projectDetailController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
             projectDetailController.openNewProject();
 
             Parent p = Loader.getRoot();
