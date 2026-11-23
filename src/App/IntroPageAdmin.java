@@ -1,5 +1,8 @@
 package App;
 
+import App.dao.repositories.ClientRepository;
+import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.mysql.MySqlProjectRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.mysql.MySqlClientRepository;
 import App.dao.repositories.mysql.MySqlEmployeeRepository;
@@ -88,41 +91,31 @@ public class IntroPageAdmin implements Initializable {
     public TableColumn<Client, String> contactPerson;
 
 
-    private int projectCount, clientCount;
+    private int clientCount;
+    private final ProjectRepository projectRepository;
+    private final ClientRepository projectClients;
+
+    public IntroPageAdmin() {
+        this(new MySqlProjectRepository(), new MySqlClientRepository());
+    }
+
+    public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients) {
+        this.projectRepository = projectRepository;
+        this.projectClients = projectClients;
+    }
     private final EmployeeRepository employeeRepository = new MySqlEmployeeRepository();
 
     private Stage stage;
 
-    private void getProjectTableData(){
-        //Clear the all column data from table
-        projectTableView.getItems().clear();
-        projectCount = 0;
-
+    private void getProjectTableData() {
         try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT project_name, start_date, end_date FROM PROJECT_INFO WHERE end_date > NOW()";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                projectCount++;
-                String projectName = rs.getString("project_name");
-                String startDate = rs.getString("start_date");
-                String endDate = rs.getString("end_date");
-
-                Project singleProject = new Project(projectName,startDate,endDate);
-                projectTableView.getItems().add(singleProject);
-            }
-
-            statement.close();
-            connection.close();
+            projectTableView.getItems().setAll(projectRepository.findActiveForAdmin().stream()
+                    .map(project -> new Project(project.name(), project.startDate().toString(), project.endDate().toString()))
+                    .toList());
+            projectCountLabel.setText("Vous avez " + projectTableView.getItems().size() + " projets");
+        } catch (IllegalStateException e) {
+            projectCountLabel.setText("Impossible de charger les projets.");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        projectCountLabel.setText("Vous avez " + String.valueOf(projectCount) + " projets");
     }
     
     public void getAdminName(int id){
@@ -258,13 +251,15 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             ProjectSummaryController projectSummaryController = Loader.getController();
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setAdminId(getAdminId());
+            projectSummaryController.setRepositories(projectRepository, projectClients);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();
@@ -284,14 +279,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             ProjectDetailController projectDetailController = Loader.getController();
             projectDetailController.setUserRole(getUserRole());
             projectDetailController.setAdminId(getAdminId());
-            projectDetailController.getClientList();
+            projectDetailController.setRepositories(projectRepository, projectClients);
+            projectDetailController.openNewProject();
 
             Parent p = Loader.getRoot();
             stage = (Stage) addNewProjectBtn.getScene().getWindow();

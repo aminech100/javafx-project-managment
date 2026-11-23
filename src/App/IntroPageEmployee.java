@@ -1,5 +1,10 @@
 package App;
 
+import App.dao.repositories.ClientRepository;
+import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.mysql.MySqlProjectRepository;
+import App.dao.repositories.mysql.MySqlClientRepository;
+import java.io.IOException;
 import App.dao.SingletonConnexionDB;
 import App.presentation.controllers.ProjectSummaryController;
 import com.jfoenix.controls.JFXButton;
@@ -59,40 +64,29 @@ public class IntroPageEmployee implements Initializable {
     public TableColumn<Project,String> projectEndDate;
 
 
-    private int projectCount;
+    private final ProjectRepository projectRepository;
+    private final ClientRepository projectClients;
+
+    public IntroPageEmployee() {
+        this(new MySqlProjectRepository(), new MySqlClientRepository());
+    }
+
+    public IntroPageEmployee(ProjectRepository projectRepository, ClientRepository projectClients) {
+        this.projectRepository = projectRepository;
+        this.projectClients = projectClients;
+    }
 
     private Stage stage;
 
-    public void getProjectTableData(){
-        //Clear the all column data from table
-        projectTableView.getItems().clear();
-        projectCount = 0;
-
+    public void getProjectTableData() {
         try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT distinct PROJECT_INFO.id, project_name, start_date, end_date, estimated_time FROM PROJECT_INFO, PROJECT_TASK WHERE PROJECT_INFO.id = PROJECT_TASK.id AND assigned="+ getEmployeeId();
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                projectCount++;
-                String projectName = rs.getString("project_name");
-                String startDate = rs.getString("start_date");
-                String endDate = rs.getString("end_date");
-
-                Project singleProject = new Project(projectName,startDate,endDate);
-                projectTableView.getItems().add(singleProject);
-            }
-
-            statement.close();
-            connection.close();
+            projectTableView.getItems().setAll(projectRepository.findAssignedForEmployee(getEmployeeId()).stream()
+                    .map(project -> new Project(project.name(), project.startDate().toString(), project.endDate().toString()))
+                    .toList());
+            projectCountLabel.setText("Vous avez " + projectTableView.getItems().size() + " projets en cours");
+        } catch (IllegalStateException e) {
+            projectCountLabel.setText("Impossible de charger les projets.");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        projectCountLabel.setText("Vous avez " + String.valueOf(projectCount) + " projets en cours");
     }
     
     public void getEmployeeName(int id){
@@ -170,13 +164,15 @@ public class IntroPageEmployee implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             ProjectSummaryController projectSummaryController = Loader.getController();
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setEmployeeId(getEmployeeId());
+            projectSummaryController.setRepositories(projectRepository, projectClients);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();

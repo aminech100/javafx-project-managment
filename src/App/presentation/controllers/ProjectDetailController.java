@@ -1,22 +1,28 @@
 package App.presentation.controllers;
 
+import java.io.IOException;
 import java.net.URL;
 import java.sql.*;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.ResourceBundle;
 
 import App.IntroPageAdmin;
 import App.IntroPageEmployee;
+import App.dao.entities.Client;
 import App.dao.entities.Task;
+import App.dao.repositories.ClientRepository;
+import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.ProjectRepository.NewProject;
+import App.dao.repositories.ProjectRepository.ProjectSummary;
 import App.chart.DateAxis;
 import App.chart.GanttChartController;
 import App.chart.GanttChartController.ExtraData;
 import com.jfoenix.controls.*;
 import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.ChoiceBox;
@@ -34,6 +40,7 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.util.StringConverter;
 
 
 public class ProjectDetailController implements Initializable {
@@ -64,6 +71,18 @@ public class ProjectDetailController implements Initializable {
     private String userRole;
     private int adminId;
     private int employeeId;
+    private ProjectRepository projectRepository;
+    private ClientRepository clientRepository;
+    private ProjectMode mode = ProjectMode.UNINITIALIZED;
+
+    private enum ProjectMode {
+        UNINITIALIZED, CREATING, SAVING, EXISTING
+    }
+
+    public void setRepositories(ProjectRepository projects, ClientRepository clients) {
+        projectRepository = Objects.requireNonNull(projects);
+        clientRepository = Objects.requireNonNull(clients);
+    }
 
     public String getUserRole() {
         return userRole;
@@ -164,97 +183,133 @@ public class ProjectDetailController implements Initializable {
         this.end_dateValue = end_dateValue;
     }
 
-    /**
-     * Validates if start and end date have a valid range, that happens when start_date is lower or equals to end_date
-     * @return True if is valid, false if it isn't
-     */
-    private boolean hasValidDateRange() {
-        if (start_date.getValue() == null || end_date.getValue() == null) {
-            return false;
+    public void openNewProject() {
+        if (!"ADMIN_AUTH".equals(getUserRole())) {
+            return;
         }
-        final Date startDate = Date.valueOf(start_date.getValue());
-        final Date endDate = Date.valueOf(end_date.getValue());
 
-        //If endDate is greater than startDate return true (is valid) else return false (is invalid)
-        return endDate.compareTo(startDate) >= 0;
+        mode = ProjectMode.CREATING;
+        try {
+            setProjectID(Integer.toString(projectRepository.suggestNextId()));
+            projectClient.getItems().setAll(clientRepository.findAll());
+        } catch (IllegalStateException e) {
+            showProjectError("Impossible de préparer le nouveau projet.");
+        }
+    }
+
+    public void showExistingProject(ProjectSummary summary) {
+        mode = ProjectMode.EXISTING;
+        var project = summary.project();
+        setProjectID(Integer.toString(project.id()));
+        setProjectName(project.name());
+        setStart_date(project.startDate());
+        setEnd_date(project.endDate());
+        long days = ChronoUnit.DAYS.between(project.startDate(), project.endDate()) + 1;
+        setEsti_time(" " + days + " jours");
+        ClientNameText.setText(summary.clientName());
+        ClientNameText.setDisable(false);
+        projectClient.setVisible(false);
+        getProjectID().setDisable(true);
+        getProjectName().setEditable(false);
+        getStart_date().setDisable(true);
+        getEnd_date().setDisable(true);
+        getEsti_time().setEditable(false);
+        if ("EMPLOYEE_AUTH".equals(getUserRole())) {
+            userIsEmployee();
+        }
     }
 
     private void insertProjectInfo() {
-        getEsti_time();
-        String[] ClientArrayStr = projectClient.getValue().split("-");
-        int projectClientId = Integer.parseInt(ClientArrayStr[0].trim());
-
-        if(projectClientId == 0){
-            invalid_date_label.setText("Sélectionnez un employé.");
+        LocalDate start = start_date.getValue();
+        LocalDate end = end_date.getValue();
+        if (start == null) {
+            showProjectError(NO_START_DATE_ERROR);
             return;
-        } else {
-            invalid_date_label.setText("");
+        }
+        if (end == null || end.isBefore(start)) {
+            showProjectError(INVALID_END_DATE);
+            return;
         }
 
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        if (days > Integer.MAX_VALUE) {
+            showProjectError("Durée du projet invalide.");
+            return;
+        }
+        setEsti_time(" " + days + " jours");
+
+        String name = getProjectName().getText();
+        if (name == null || name.isBlank()) {
+            showProjectError("Saisissez le nom du projet.");
+            return;
+        }
+
+        Client selectedClient = projectClient.getValue();
+        int clientId = selectedClient == null ? 0 : parsePositiveId(selectedClient.getClientId());
+        if (clientId == 0) {
+            showProjectError("Sélectionnez un client.");
+            return;
+        }
+        int projectId = parsePositiveId(getProjectID().getText());
+        if (projectId == 0) {
+            showProjectError("Identifiant de projet invalide.");
+            return;
+        }
+
+        mode = ProjectMode.SAVING;
         try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-            PreparedStatement ps;
-
-            String sql = "insert into project_info(id,project_name, start_date, end_date, estimated_time,client_id) values (?,?,?,?,?,?)";
-            ps = connection.prepareStatement(sql);
-            ps.setString(1, getProjectID().getText());
-            ps.setString(2, getProjectName().getText());
-            ps.setDate(3, Date.valueOf(start_date.getValue()));
-            ps.setDate(4, Date.valueOf(end_date.getValue()));
-            ps.setString(5, calcDays(start_date,end_date));
-            ps.setInt(6,projectClientId);
-            ps.executeUpdate();
-
-            ps.close();
-            connection.close();
-
-        } catch (Exception e) {
-            e.printStackTrace();
+            projectRepository.add(new NewProject(projectId, name, start, end, (int) days, clientId));
+        } catch (IllegalStateException e) {
+            mode = ProjectMode.CREATING;
+            showProjectError("Impossible d'ajouter le projet.");
+            return;
         }
 
+        mode = ProjectMode.EXISTING;
+        invalid_date_label.setVisible(false);
         getProjectName().setDisable(true);
         getProjectID().setDisable(true);
-        getStart_date().setEditable(false);
-        getEnd_date().setEditable(false);
+        getStart_date().setDisable(true);
+        getEnd_date().setDisable(true);
+        projectClient.setDisable(true);
     }
 
-
-    @FXML
-    private String calcDays(JFXDatePicker start_date, JFXDatePicker end_date) {
-        long intervalDays = (ChronoUnit.DAYS.between(start_date.getValue(), end_date.getValue()) + 1);
-        return String.valueOf(intervalDays);
-    }
-
-    @FXML
-    public JFXTextField getEsti_time() {
-        esti_time.setText(" "+ calcDays(start_date,end_date) + " jours");
-        return esti_time;
-    }
-
-    // When end date of the project is chosen, this function works
-    @FXML
-    private void showDays(ActionEvent event) {
-        if (hasValidDateRange()) {
-            invalid_date_label.setVisible(false);
-            insertProjectInfo();
-            return;
-        } else if (start_date.getValue() == null ) {
-            end_date.setValue(null);
-            invalid_date_label.setText(NO_START_DATE_ERROR);
-        } else {
-            invalid_date_label.setText(INVALID_END_DATE);
+    private int parsePositiveId(String value) {
+        try {
+            return Math.max(0, Integer.parseInt(value));
+        } catch (NumberFormatException e) {
+            return 0;
         }
+    }
+
+    private void showProjectError(String message) {
+        invalid_date_label.setText(message);
         invalid_date_label.setVisible(true);
     }
 
     @FXML
+    public JFXTextField getEsti_time() {
+        return esti_time;
+    }
+
+    @FXML
+    private void showDays(ActionEvent event) {
+        if (mode == ProjectMode.CREATING) {
+            if (start_date.getValue() == null && end_date.getValue() != null) {
+                end_date.setValue(null);
+            }
+            insertProjectInfo();
+        }
+    }
+
+    @FXML
     private void startDateChanged(ActionEvent event) {
-        if (end_date.getValue() != null) {
-            showDays(null);
-        } else if (invalid_date_label.isVisible()) {
-            //This means we were showing the NO_START_DATE_ERROR label error
-            invalid_date_label.setVisible(false);
+        if (mode == ProjectMode.CREATING) {
+            if (end_date.getValue() != null) {
+                showDays(event);
+            } else {
+                invalid_date_label.setVisible(false);
+            }
         }
     }
 
@@ -354,65 +409,8 @@ public class ProjectDetailController implements Initializable {
         connection.close();
     }
 
-    //CLient Choicebox
-
-    public String getClientNameText() {
-        return ClientNameText.getText();
-    }
-
-    public void setClientNameText(String clientNameText) {
-        this.ClientNameText.setText(clientNameText);
-    }
-
     public JFXTextField ClientNameText;
-    private ObservableList<String> clientList = FXCollections.observableArrayList();
-
-    public void setProjectClient(String clientId) {
-        this.projectClient.setVisible(false);
-        String clientName = "";
-        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
-        Connection connection = singletonConnexionDB.getConnection();
-        try {
-            Statement statement = connection.createStatement();
-            ResultSet rs = statement.executeQuery("SELECT name FROM CLIENT WHERE id="+clientId);
-
-            while (rs.next()) {
-                clientName = rs.getString("name");
-            }
-
-            rs.close();
-            statement.close();
-            connection.close();
-        } catch (Exception e){
-            e.printStackTrace();
-        }
-
-        this.setClientNameText(clientName);
-    }
-
-    public ChoiceBox<String> projectClient = new ChoiceBox<String>();
-
-    public void getClientList() {
-        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
-        Connection connection= singletonConnexionDB.getConnection();
-        try {
-            Statement statement = connection.createStatement();
-            ResultSet rs = statement.executeQuery("SELECT id, name FROM CLIENT");
-
-            while (rs.next()) {
-                clientList.add(rs.getInt("id") + " - " + rs.getString("name"));
-            }
-
-            projectClient.setItems(clientList);
-
-            rs.close();
-            statement.close();
-            connection.close();
-        } catch (Exception e){
-            e.printStackTrace();
-        }
-
-    }
+    public ChoiceBox<Client> projectClient;
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
@@ -431,30 +429,25 @@ public class ProjectDetailController implements Initializable {
 
         ClientNameText.setDisable(true);
 
-        int id = 0;
-
-        try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT MAX(id) as id FROM PROJECT_INFO";
-            ResultSet rs = statement.executeQuery(sql);
-
-            while (rs.next()) {
-                id = (int) rs.getInt("id");
+        projectClient.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Client client) {
+                return client == null ? "" : client.getClientId() + " - " + client.getClientName();
             }
 
-            rs.close();
-            statement.close();
-            connection.close();
+            @Override
+            public Client fromString(String text) {
+                return null;
+            }
+        });
+        projectClient.valueProperty().addListener((observable, previous, selected) -> saveWhenReady());
+        ProjectName.setOnAction(event -> saveWhenReady());
+    }
 
-            //increment id by 1 to set as new id
-            id += 1;
-            setProjectID(String.valueOf(id));
-        }
-        catch (Exception e){
-            e.printStackTrace();
+    private void saveWhenReady() {
+        if (mode == ProjectMode.CREATING && start_date.getValue() != null && end_date.getValue() != null
+                && projectClient.getValue() != null && !ProjectName.getText().isBlank()) {
+            insertProjectInfo();
         }
     }
 
@@ -475,71 +468,50 @@ public class ProjectDetailController implements Initializable {
         }
     }
 
-    public void allproject(ActionEvent event) throws Exception {
-        if (event.getSource() == allproject) {
+    public void allproject(ActionEvent event) {
+        if (event.getSource() != allproject) {
+            return;
+        }
 
-            FXMLLoader Loader = new FXMLLoader();
-
-
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/projectsummary.fxml"));
+        try {
+            Parent root = loader.load();
+            ProjectSummaryController controller = loader.getController();
+            controller.setRepositories(projectRepository, clientRepository);
+            controller.setUserRole(getUserRole());
+            controller.setAdminId(getAdminId());
+            controller.setEmployeeId(getEmployeeId());
+            controller.initializeProjects(getUserRole());
             stage = (Stage) allproject.getScene().getWindow();
-            Loader.setLocation(getClass().getResource("../views/projectSummary.fxml"));
-
-            try{
-                Loader.load();
-            } catch (Exception e){
-                e.printStackTrace();
-            }
-
-            ProjectSummaryController projectSummaryController = Loader.getController();
-            projectSummaryController.setUserRole(getUserRole());
-            //System.out.println(getUserRole());
-            if(getUserRole().matches("ADMIN_AUTH")){
-                projectSummaryController.setAdminId(getAdminId());
-            } else {
-                projectSummaryController.setEmployeeId(getEmployeeId());
-            }
-            projectSummaryController.initializeProjects(getUserRole());
-
-            Parent p = Loader.getRoot();
-            Scene scene = new Scene(p);
-            stage.setScene(scene);
+            stage.setScene(new Scene(root));
             stage.show();
+        } catch (IOException | IllegalStateException e) {
+            e.printStackTrace();
         }
     }
 
-
     public void ProjectDetail(ActionEvent event) {
-        if(event.getSource() == btnProjectDetail) {
-            FXMLLoader Loader = new FXMLLoader();
+        if (event.getSource() != btnProjectDetail || !"ADMIN_AUTH".equals(getUserRole())) {
+            return;
+        }
 
-            Loader.setLocation(getClass().getResource("../views/projectdetail.fxml"));
-
-            try {
-                Loader.load();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-
-            ProjectDetailController projectDetailController = Loader.getController();
-            projectDetailController.setUserRole(getUserRole());
-            projectDetailController.getClientList();
-
-            if (getUserRole().matches("ADMIN_AUTH")) {
-                projectDetailController.setAdminId(getAdminId());
-            } else {
-                projectDetailController.setEmployeeId(getEmployeeId());
-            }
-
-            Parent p = Loader.getRoot();
-            stage = (Stage) allproject.getScene().getWindow();
-            Scene scene = new Scene(p);
-            stage.setScene(scene);
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/projectdetail.fxml"));
+        try {
+            Parent root = loader.load();
+            ProjectDetailController controller = loader.getController();
+            controller.setRepositories(projectRepository, clientRepository);
+            controller.setUserRole(getUserRole());
+            controller.setAdminId(getAdminId());
+            controller.openNewProject();
+            stage = (Stage) btnProjectDetail.getScene().getWindow();
+            stage.setScene(new Scene(root));
             stage.show();
+        } catch (IOException | IllegalStateException e) {
+            e.printStackTrace();
         }
     }
 
     public void showGanttChart(ActionEvent event) {
-        ArrayList<java.util.Date> ProjectDates = new ArrayList<java.util.Date>();
         List<java.util.Date> startDates = new ArrayList<java.util.Date>();
         List<java.util.Date> endDates = new ArrayList<java.util.Date>();
         ArrayList<String> TaskNames = new ArrayList<String>();
@@ -547,6 +519,19 @@ public class ProjectDetailController implements Initializable {
         int count = 0;
 
         if(event.getSource() == GanttChartButton){
+
+            int projectId = parsePositiveId(getProjectID().getText());
+            ProjectRepository.ProjectDates projectDates;
+            try {
+                projectDates = projectRepository.findDatesById(projectId).orElse(null);
+            } catch (IllegalStateException e) {
+                showProjectError("Impossible de charger les dates du projet.");
+                return;
+            }
+            if (projectDates == null) {
+                showProjectError("Dates du projet introuvables.");
+                return;
+            }
 
             try {
                 SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
@@ -575,27 +560,6 @@ public class ProjectDetailController implements Initializable {
                 e.printStackTrace();
             }
 
-            try {
-                SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-                Connection connection= singletonConnexionDB.getConnection();
-
-                Statement statement = connection.createStatement();
-                String sql = "SELECT start_date,end_date FROM project_info WHERE id="+getProjectID().getText();
-                ResultSet rs = statement.executeQuery(sql);
-
-                while (rs.next()) {
-                    java.util.Date StartDate =  rs.getDate("start_date");
-                    java.util.Date EndDate = rs.getDate("end_date");
-                    ProjectDates.add(StartDate);
-                    ProjectDates.add(EndDate);
-                }
-                rs.close();
-                statement.close();
-            }
-            catch (Exception e){
-                e.printStackTrace();
-            }
-
             final DateAxis xAxis = new DateAxis();
             final CategoryAxis yAxis = new CategoryAxis();
 
@@ -603,8 +567,8 @@ public class ProjectDetailController implements Initializable {
             xAxis.setLabel("");
             xAxis.setTickLabelFill(Color.DARKRED);
             xAxis.setTickLabelGap(10);
-            xAxis.setLowerBound(ProjectDates.get(0));
-            xAxis.setUpperBound(ProjectDates.get(1));
+            xAxis.setLowerBound(Date.valueOf(projectDates.startDate()));
+            xAxis.setUpperBound(Date.valueOf(projectDates.endDate()));
             xAxis.averageTickGap();
             xAxis.setTickLength(15);
             xAxis.setMaxWidth(1000);
@@ -628,7 +592,7 @@ public class ProjectDetailController implements Initializable {
                 chart.getData().add(series);
             }
 
-            chart.getStylesheets().add(getClass().getResource("../chart/GanttChart.css").toExternalForm());
+            chart.getStylesheets().add(getClass().getResource("/App/chart/GanttChart.css").toExternalForm());
 
             Scene scene  = new Scene(chart,1200,600);
             stage = (Stage) GanttChartButton.getScene().getWindow();
@@ -645,54 +609,44 @@ public class ProjectDetailController implements Initializable {
     }
 
     public void homeBackBtnAction(ActionEvent event) {
-        if(event.getSource() == homeBackBtn) {
-            FXMLLoader Loader = new FXMLLoader();
-            if (getUserRole().matches("ADMIN_AUTH")) {
-                Loader.setLocation(getClass().getResource("../views/intropageadmin.fxml"));
-
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                IntroPageAdmin introPageAdmin = Loader.getController();
-                introPageAdmin.setAdminId(getAdminId());
-                introPageAdmin.setUserRole(getUserRole());
-                introPageAdmin.getAdminName(getAdminId());
-
-                Parent p = Loader.getRoot();
-                stage = (Stage) homeBackBtn.getScene().getWindow();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.show();
-            }
-
-            else{
-                Loader.setLocation(getClass().getResource("../views/intropageemployee.fxml"));
-
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                IntroPageEmployee introPageEmp = Loader.getController();
-                introPageEmp.setEmployeeId(getEmployeeId());
-                introPageEmp.setUserRole(getUserRole());
-                introPageEmp.getEmployeeName(getEmployeeId());
-                introPageEmp.getProjectTableData();
-
-                Parent p = Loader.getRoot();
-                stage = (Stage) homeBackBtn.getScene().getWindow();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.centerOnScreen();
-                stage.show();
-
-            }
+        if (event.getSource() != homeBackBtn) {
+            return;
         }
 
+        boolean admin = "ADMIN_AUTH".equals(getUserRole());
+        FXMLLoader loader = dashboardLoader(admin);
+        try {
+            Parent root = loader.load();
+            if (admin) {
+                IntroPageAdmin controller = loader.getController();
+                controller.setAdminId(getAdminId());
+                controller.setUserRole(getUserRole());
+                controller.getAdminName(getAdminId());
+            } else {
+                IntroPageEmployee controller = loader.getController();
+                controller.setEmployeeId(getEmployeeId());
+                controller.setUserRole(getUserRole());
+                controller.getEmployeeName(getEmployeeId());
+                controller.getProjectTableData();
+            }
+            stage = (Stage) homeBackBtn.getScene().getWindow();
+            stage.setScene(new Scene(root));
+            if (!admin) {
+                stage.centerOnScreen();
+            }
+            stage.show();
+        } catch (IOException | IllegalStateException e) {
+            e.printStackTrace();
+        }
+    }
+
+    FXMLLoader dashboardLoader(boolean admin) {
+        String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
+        loader.setControllerFactory(type -> admin
+                ? new IntroPageAdmin(projectRepository, clientRepository)
+                : new IntroPageEmployee(projectRepository, clientRepository));
+        return loader;
     }
 
     public void userIsEmployee(){
