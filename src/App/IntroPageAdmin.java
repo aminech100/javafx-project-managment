@@ -1,6 +1,7 @@
 package App;
 
 import App.dao.repositories.ClientRepository;
+import App.services.ProjectManagementFacade;
 import App.dao.repositories.ProjectRepository;
 import App.dao.repositories.TaskRepository;
 import App.dao.repositories.mysql.MySqlTaskRepository;
@@ -38,6 +39,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.ResourceBundle;
 
 public class IntroPageAdmin implements Initializable {
@@ -93,7 +95,7 @@ public class IntroPageAdmin implements Initializable {
     public TableColumn<Client, String> contactPerson;
 
 
-    private int clientCount;
+    private final ProjectManagementFacade facade;
     private final ProjectRepository projectRepository;
     private final ClientRepository projectClients;
     private final TaskRepository taskRepository;
@@ -109,22 +111,34 @@ public class IntroPageAdmin implements Initializable {
         this.projectClients = projectClients;
         this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
+        this.facade = new ProjectManagementFacade(projectRepository, employeeRepository, projectClients);
     }
     private final EmployeeRepository employeeRepository;
 
     private Stage stage;
 
-    private void getProjectTableData() {
-        try {
-            projectTableView.getItems().setAll(projectRepository.findActiveForAdmin().stream()
+    private void loadDashboard() {
+        var overview = facade.getDashboardOverview();
+        if (overview.projects().isPresent()) {
+            projectTableView.getItems().setAll(overview.projects().get().stream()
                     .map(project -> new Project(project.name(), project.startDate().toString(), project.endDate().toString()))
                     .toList());
             projectCountLabel.setText("Vous avez " + projectTableView.getItems().size() + " projets");
-        } catch (IllegalStateException e) {
+        } else {
             projectCountLabel.setText("Impossible de charger les projets.");
         }
+
+        if (overview.employees().isPresent()) {
+            employeeTableView.getItems().setAll(overview.employees().get());
+            employeeCountLabel.setText(String.valueOf(employeeTableView.getItems().size()));
+        } else {
+            employeeCountLabel.setText("Indisponible");
+        }
+
+        clientTableView.getItems().setAll(overview.clients().orElseGet(List::of));
+        clientCountLabel.setText(String.valueOf(clientTableView.getItems().size()));
     }
-    
+
     public void getAdminName(int id){
         String adminName = "ADMIN";
         try {
@@ -147,48 +161,6 @@ public class IntroPageAdmin implements Initializable {
         }
     }
 
-    private void getEmployeeTableData() {
-        try {
-            employeeTableView.getItems().setAll(employeeRepository.findAll());
-            employeeCountLabel.setText(String.valueOf(employeeTableView.getItems().size()));
-        } catch (IllegalStateException e) {
-            employeeCountLabel.setText("Indisponible");
-        }
-    }
-
-    private void getClientTableData(){
-        clientTableView.getItems().clear();
-        clientCount = 0;
-
-        try {
-            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT id, name, contact_person FROM CLIENT";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                clientCount++;
-                int id = rs.getInt("id");
-                String clientName = rs.getString("name");
-                String contactPerson = rs.getString("contact_person");
-
-                String clientId = String.valueOf(id);
-
-                Client singleClient = new Client(clientId,clientName,contactPerson);
-                clientTableView.getItems().add(singleClient);
-            }
-
-            statement.close();
-            connection.close();
-        }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        clientCountLabel.setText(String.valueOf(clientCount));
-    }
-    
     public void getLogoutIcon(){
         Image imageDecline = new Image(getClass().getResourceAsStream("presentation/views/components/icons/log-out.png"));
         ImageView cameraIconView = new ImageView(imageDecline);
@@ -216,11 +188,7 @@ public class IntroPageAdmin implements Initializable {
 
         getLogoutIcon();
         
-        getProjectTableData();
-
-        getEmployeeTableData();
-        
-        getClientTableData();
+        loadDashboard();
     }
 
     public JFXButton profileBtn;
