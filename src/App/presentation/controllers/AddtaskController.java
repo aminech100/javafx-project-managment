@@ -121,8 +121,9 @@ public class AddtaskController implements Initializable {
             return;
         }
 
+        NewTask task;
         try {
-            NewTask task = new NewTask(projectId, name, start, end, (int) days,
+            task = new NewTask(projectId, name, start, end, (int) days,
                     task_color.getValue().toString(), Objects.toString(dependency.getValue(), ""),
                     Integer.parseInt(employee.getEmpId()));
             if (taskRepository.add(task) == CreateResult.DUPLICATE_NAME) {
@@ -135,6 +136,7 @@ public class AddtaskController implements Initializable {
         }
 
         created = true;
+        TaskNotifications.publish("TASK_ADDED", task);
         Stage stage = (Stage) AddTaskButton.getScene().getWindow();
         stage.close();
     }

@@ -23,6 +23,8 @@ import App.dao.repositories.ProjectRepository.ProjectSummary;
 import App.chart.DateAxis;
 import App.chart.GanttChartController;
 import App.chart.GanttChartController.ExtraData;
+import App.patterns.observer.Observer;
+import App.patterns.observer.ProjectSubject;
 import com.jfoenix.controls.*;
 import javafx.collections.FXCollections;
 import javafx.scene.chart.CategoryAxis;
@@ -44,7 +46,7 @@ import javafx.stage.Stage;
 import javafx.util.StringConverter;
 
 
-public class ProjectDetailController implements Initializable {
+public class ProjectDetailController implements Initializable, Observer {
 
     public TableView<Task> tableview;
     public TableColumn<Task,String> TaskName;
@@ -382,6 +384,7 @@ public class ProjectDetailController implements Initializable {
         try {
             if (reportMutation(taskRepository.updateProgress(persistedProjectId, task.getTaskName(), progress))) {
                 task.setTaskProgress(progress);
+                TaskNotifications.publish("TASK_UPDATED", task);
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             showProjectError("Impossible de modifier la progression.");
@@ -407,6 +410,7 @@ public class ProjectDetailController implements Initializable {
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
+        ProjectSubject.getInstance().attach(this);
 
         TaskName.setCellValueFactory(new PropertyValueFactory<>("TaskName"));
         TaskTime.setCellValueFactory(new PropertyValueFactory<>("TaskTime"));
@@ -455,6 +459,7 @@ public class ProjectDetailController implements Initializable {
         try {
             if (reportMutation(taskRepository.delete(persistedProjectId, selected.getTaskName()))) {
                 tableview.getItems().remove(selected);
+                TaskNotifications.publish("TASK_DELETED", selected);
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             showProjectError("Impossible de supprimer la tâche.");
@@ -636,5 +641,13 @@ public class ProjectDetailController implements Initializable {
             DeleteTaskButton.setDisable(true);
             btnProjectDetail.setDisable(true);
             tableview.setEditable(false);
+    }
+
+
+    @Override
+    public void update(String eventType, Object data) {
+        if ("TASK_UPDATED".equals(eventType) || "TASK_DELETED".equals(eventType) || "TASK_ADDED".equals(eventType)) {
+            System.out.println("ProjectDetailController notified of event: " + eventType);
+        }
     }
 }

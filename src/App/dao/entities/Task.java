@@ -1,72 +1,93 @@
 package App.dao.entities;
 
-import javafx.beans.property.SimpleStringProperty;
+import App.models.composite.ProjectItem;
 
 /**
  * Entity representing a project task.
- * Implements the GoF Builder pattern to eliminate the telescoping constructor smell.
+ * Acts as a Leaf in the GoF Composite pattern.
+ * Implements clean Java POJO encapsulation with the GoF Builder pattern.
  */
-public class Task {
+public class Task implements ProjectItem {
+    private String taskName;
+    private String taskTime;
+    private String taskStartDate;
+    private String taskEndDate;
+    private String taskProgress;
+    private String taskColor;
+    private String taskDependency;
+    private String taskAssigned;
 
-    private final SimpleStringProperty taskName;
-    private final SimpleStringProperty taskTime;
-    private final SimpleStringProperty taskStartDate;
-    private final SimpleStringProperty taskEndDate;
-    private final SimpleStringProperty taskProgress;
-    private final SimpleStringProperty taskColor;
-    private final SimpleStringProperty taskDependency;
-    private final SimpleStringProperty taskAssigned;
+    public Task() {
+    }
 
     private Task(Builder builder) {
-        this.taskName = new SimpleStringProperty(builder.taskName);
-        this.taskTime = new SimpleStringProperty(builder.taskTime);
-        this.taskStartDate = new SimpleStringProperty(builder.taskStartDate);
-        this.taskEndDate = new SimpleStringProperty(builder.taskEndDate);
-        this.taskProgress = new SimpleStringProperty(builder.taskProgress);
-        this.taskColor = new SimpleStringProperty(builder.taskColor);
-        this.taskDependency = new SimpleStringProperty(builder.taskDependency);
-        this.taskAssigned = new SimpleStringProperty(builder.taskAssigned);
+        this.taskName = builder.taskName;
+        this.taskTime = builder.taskTime;
+        this.taskStartDate = builder.taskStartDate;
+        this.taskEndDate = builder.taskEndDate;
+        this.taskProgress = builder.taskProgress;
+        this.taskColor = builder.taskColor;
+        this.taskDependency = builder.taskDependency;
+        this.taskAssigned = builder.taskAssigned;
     }
 
-    public String getTaskName() {
-        return taskName.get();
+    // --- ProjectItem (Composite Leaf implementation) ---
+
+    @Override
+    public String getTitle() {
+        return getTaskName();
     }
 
-    public String getTaskTime() {
-        return taskTime.get();
+    @Override
+    public int getDuration() {
+        if (taskTime == null || taskTime.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(taskTime.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
-    public String getTaskStartDate() {
-        return taskStartDate.get();
+    @Override
+    public double getProgress() {
+        if (taskProgress == null || taskProgress.trim().isEmpty()) {
+            return 0.0;
+        }
+        try {
+            return Double.parseDouble(taskProgress.trim());
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
     }
 
-    public String getTaskEndDate() {
-        return taskEndDate.get();
+    @Override
+    public void print(String indent) {
+        System.out.println(indent + "- [Task] " + getTitle() + " (Duration: " + getDuration() + "h, Progress: " + getProgress() + "%)");
     }
 
-    public String getTaskProgress() {
-        return taskProgress.get();
-    }
 
-    public void setTaskProgress(String taskProgress) {
-        this.taskProgress.set(taskProgress);
-    }
+    public String getTaskName() { return taskName; }
+    public String getTaskTime() { return taskTime; }
+    public String getTaskStartDate() { return taskStartDate; }
+    public String getTaskEndDate() { return taskEndDate; }
+    public String getTaskProgress() { return taskProgress; }
+    public String getTaskColor() { return taskColor; }
+    public String getTaskDependency() { return taskDependency; }
+    public String getTaskAssigned() { return taskAssigned; }
+    public String getTaskAssinged() { return taskAssigned; }
 
-    public String getTaskColor() {
-        return taskColor.get();
-    }
+    public void setTaskName(String taskName) { this.taskName = taskName; }
+    public void setTaskTime(String taskTime) { this.taskTime = taskTime; }
+    public void setTaskStartDate(String taskStartDate) { this.taskStartDate = taskStartDate; }
+    public void setTaskEndDate(String taskEndDate) { this.taskEndDate = taskEndDate; }
+    public void setTaskProgress(String taskProgress) { this.taskProgress = taskProgress; }
+    public void setTaskColor(String taskColor) { this.taskColor = taskColor; }
+    public void setTaskDependency(String taskDependency) { this.taskDependency = taskDependency; }
+    public void setTaskAssigned(String taskAssigned) { this.taskAssigned = taskAssigned; }
+    public void setTaskAssinged(String taskAssinged) { this.taskAssigned = taskAssinged; }
 
-    public String getTaskDependency() {
-        return taskDependency.get();
-    }
-
-    public String getTaskAssigned() {
-        return taskAssigned.get();
-    }
-
-    public String getTaskAssinged() {
-        return taskAssigned.get();
-    }
 
     public static class Builder {
         private String taskName;
