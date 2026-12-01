@@ -5,6 +5,8 @@ import App.dao.entities.Employee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
+import org.junit.jupiter.params.provider.ValueSource;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +33,7 @@ class ProjectManagementFacadeTest {
         assertEquals(fixture.employees, overview.employees().orElseThrow());
         assertEquals(fixture.clients, overview.clients().orElseThrow());
         assertEquals(List.of(Section.PROJECTS, Section.EMPLOYEES, Section.CLIENTS), fixture.reads);
+        assertEquals(List.of("PROJECTS", "EMPLOYEES", "CLIENTS"), fixture.workflowReads);
     }
 
     @Test
@@ -45,6 +48,7 @@ class ProjectManagementFacadeTest {
         assertEquals(Optional.of(List.of()), overview.projects());
         assertEquals(Optional.of(List.of()), overview.employees());
         assertEquals(Optional.of(List.of()), overview.clients());
+        assertEquals(List.of("PROJECTS", "EMPLOYEES", "CLIENTS"), fixture.workflowReads);
     }
 
     @ParameterizedTest
@@ -62,6 +66,7 @@ class ProjectManagementFacadeTest {
         overview.employees().ifPresent(rows -> assertEquals(fixture.employees, rows));
         overview.clients().ifPresent(rows -> assertEquals(fixture.clients, rows));
         assertEquals(List.of(Section.PROJECTS, Section.EMPLOYEES, Section.CLIENTS), fixture.reads);
+        assertEquals(List.of("PROJECTS", "EMPLOYEES", "CLIENTS"), fixture.workflowReads);
     }
 
     @Test
@@ -75,6 +80,110 @@ class ProjectManagementFacadeTest {
         assertTrue(overview.employees().isEmpty());
         assertTrue(overview.clients().isEmpty());
         assertEquals(3, fixture.reads.size());
+        assertEquals(List.of("PROJECTS", "EMPLOYEES", "CLIENTS"), fixture.workflowReads);
+    }
+
+    @Test
+    void newProjectPreparationLoadsIdBeforeClients() {
+        var fixture = new Fixture();
+        var options = fixture.facade.prepareNewProject();
+        assertEquals(73, options.suggestedId().orElseThrow());
+        assertEquals(fixture.clients, options.clients().orElseThrow());
+        assertEquals(List.of("ID", "CLIENTS"), fixture.workflowReads);
+    }
+
+    @Test
+    void failedIdSuggestionStopsBeforeLoadingClients() {
+        var fixture = new Fixture();
+        fixture.failingStep = "ID";
+        var options = fixture.facade.prepareNewProject();
+        assertTrue(options.suggestedId().isEmpty());
+        assertTrue(options.clients().isEmpty());
+        assertEquals(List.of("ID"), fixture.workflowReads);
+    }
+
+    @Test
+    void failedClientLoadRetainsSuccessfulIdSuggestion() {
+        var fixture = new Fixture();
+        fixture.failures.add(Section.CLIENTS);
+        var options = fixture.facade.prepareNewProject();
+        assertEquals(73, options.suggestedId().orElseThrow());
+        assertTrue(options.clients().isEmpty());
+        assertEquals(List.of("ID", "CLIENTS"), fixture.workflowReads);
+    }
+
+    @Test
+    void taskPreparationLoadsScopedDependenciesBeforeEmployees() {
+        var fixture = new Fixture();
+        var options = fixture.facade.prepareTaskForm(7);
+        assertEquals(List.of("Dependency"), options.dependencies().orElseThrow());
+        assertEquals(fixture.employees, options.employees().orElseThrow());
+        assertEquals(List.of("DEPENDENCIES:7", "EMPLOYEES"), fixture.workflowReads);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEPENDENCIES:7", "EMPLOYEES"})
+    void taskPreparationRetainsOnlySuccessfulEarlierSteps(String failingStep) {
+        var fixture = new Fixture();
+        fixture.failingStep = failingStep;
+        var options = fixture.facade.prepareTaskForm(7);
+        assertEquals(failingStep.equals("EMPLOYEES"), options.dependencies().isPresent());
+        assertTrue(options.employees().isEmpty());
+        assertEquals(failingStep.equals("EMPLOYEES") ? List.of("DEPENDENCIES:7", "EMPLOYEES")
+                : List.of("DEPENDENCIES:7"), fixture.workflowReads);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void taskPreparationRequiresPersistedProjectId(int id) {
+        var fixture = new Fixture();
+        assertThrows(IllegalArgumentException.class, () -> fixture.facade.prepareTaskForm(id));
+        assertTrue(fixture.workflowReads.isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectManagementFacade.GanttStatus.class)
+    void ganttPreparationPreservesFailureStageAndQueryOrder(ProjectManagementFacade.GanttStatus status) {
+        var fixture = new Fixture();
+        fixture.datesMissing = status == ProjectManagementFacade.GanttStatus.DATES_NOT_FOUND;
+        if (status == ProjectManagementFacade.GanttStatus.DATES_UNAVAILABLE) {
+            fixture.failingStep = "DATES:7";
+        }
+        if (status == ProjectManagementFacade.GanttStatus.TASKS_UNAVAILABLE) {
+            fixture.failingStep = "GANTT:7";
+        }
+        var data = fixture.facade.getProjectGanttData(7);
+        assertEquals(status, data.status());
+        boolean datesLoaded = status == ProjectManagementFacade.GanttStatus.READY
+                || status == ProjectManagementFacade.GanttStatus.TASKS_UNAVAILABLE;
+        assertEquals(datesLoaded, data.dates().isPresent());
+        assertEquals(status == ProjectManagementFacade.GanttStatus.READY ? 1 : 0, data.tasks().size());
+        assertEquals(datesLoaded ? List.of("DATES:7", "GANTT:7") : List.of("DATES:7"), fixture.workflowReads);
+    }
+
+    @Test
+    void invalidChartDataIsReportedAsTaskLoadingFailure() {
+        var fixture = new Fixture();
+        fixture.invalidChartTasks = true;
+        assertEquals(ProjectManagementFacade.GanttStatus.TASKS_UNAVAILABLE,
+                fixture.facade.getProjectGanttData(7).status());
+    }
+
+    @Test
+    void summariesSelectRoleSpecificQueriesAndIgnoreUnknownRoles() {
+        var fixture = new Fixture();
+        assertEquals(1, fixture.facade.getProjectSummaries("ADMIN_AUTH", 0).size());
+        assertEquals(1, fixture.facade.getProjectSummaries("EMPLOYEE_AUTH", 41).size());
+        assertTrue(fixture.facade.getProjectSummaries("UNKNOWN", 41).isEmpty());
+        assertTrue(fixture.facade.getProjectSummaries(null, 41).isEmpty());
+        assertEquals(List.of("ADMIN_SUMMARIES", "EMPLOYEE_SUMMARIES:41"), fixture.workflowReads);
+    }
+
+    @Test
+    void summaryFailurePropagatesToExistingControllerErrorHandling() {
+        var fixture = new Fixture();
+        fixture.failingStep = "ADMIN_SUMMARIES";
+        assertThrows(IllegalStateException.class, () -> fixture.facade.getProjectSummaries("ADMIN_AUTH", 0));
     }
 
     enum Section { PROJECTS, EMPLOYEES, CLIENTS }
@@ -85,14 +194,30 @@ class ProjectManagementFacadeTest {
         List<Client> clients = List.of(new Client("5", "Client", "Contact"));
         final EnumSet<Section> failures = EnumSet.noneOf(Section.class);
         final List<Section> reads = new ArrayList<>();
+        final List<String> workflowReads = new ArrayList<>();
+        String failingStep;
+        boolean datesMissing;
+        boolean invalidChartTasks;
 
         final ProjectRepository projectRepository = new ProjectRepository() {
             @Override public List<ProjectOverview> findActiveForAdmin() { return read(Section.PROJECTS, projects); }
             @Override public List<ProjectOverview> findAssignedForEmployee(int id) { throw unexpected(); }
-            @Override public List<ProjectSummary> findAllSummariesForAdmin() { throw unexpected(); }
-            @Override public List<ProjectSummary> findSummariesForEmployee(int id) { throw unexpected(); }
-            @Override public Optional<ProjectDates> findDatesById(int id) { throw unexpected(); }
-            @Override public int suggestNextId() { throw unexpected(); }
+            @Override public List<ProjectSummary> findAllSummariesForAdmin() {
+                workflow("ADMIN_SUMMARIES");
+                return projects.stream().map(project -> new ProjectSummary(project, 5, "Client")).toList();
+            }
+            @Override public List<ProjectSummary> findSummariesForEmployee(int id) {
+                workflow("EMPLOYEE_SUMMARIES:" + id);
+                return projects.stream().map(project -> new ProjectSummary(project, 5, "Client")).toList();
+            }
+            @Override public Optional<ProjectDates> findDatesById(int id) {
+                workflow("DATES:" + id);
+                return datesMissing ? Optional.empty() : Optional.of(new ProjectDates(DATE, DATE.plusDays(2)));
+            }
+            @Override public int suggestNextId() {
+                workflow("ID");
+                return 73;
+            }
             @Override public void add(NewProject project) { throw unexpected(); }
         };
 
@@ -110,15 +235,41 @@ class ProjectManagementFacadeTest {
             @Override public void add(Client client) { throw unexpected(); }
         };
 
+        final TaskRepository taskRepository = new TaskRepository() {
+            @Override public List<App.dao.entities.Task> findByProjectId(int id) { throw unexpected(); }
+            @Override public List<String> findDependencyNamesByProjectId(int id) {
+                workflow("DEPENDENCIES:" + id);
+                return List.of("Dependency");
+            }
+            @Override public List<GanttTask> findGanttTasksByProjectId(int id) {
+                workflow("GANTT:" + id);
+                if (invalidChartTasks) {
+                    throw new IllegalArgumentException("Invalid chart data");
+                }
+                return List.of(new GanttTask("Task", DATE, DATE.plusDays(1), "#000000"));
+            }
+            @Override public CreateResult add(NewTask task) { throw unexpected(); }
+            @Override public MutationResult updateProgress(int id, String name, String progress) { throw unexpected(); }
+            @Override public MutationResult delete(int id, String name) { throw unexpected(); }
+        };
+
         final ProjectManagementFacade facade =
-                new ProjectManagementFacade(projectRepository, employeeRepository, clientRepository);
+                new ProjectManagementFacade(projectRepository, employeeRepository, clientRepository, taskRepository);
 
         private <T> List<T> read(Section section, List<T> rows) {
             reads.add(section);
+            workflow(section.name());
             if (failures.contains(section)) {
                 throw new IllegalStateException("Simulated " + section + " failure");
             }
             return rows;
+        }
+
+        private void workflow(String step) {
+            workflowReads.add(step);
+            if (step.equals(failingStep)) {
+                throw new IllegalStateException("Simulated " + step + " failure");
+            }
         }
 
         private AssertionError unexpected() {

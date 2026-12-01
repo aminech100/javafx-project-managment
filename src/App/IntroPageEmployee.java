@@ -1,5 +1,8 @@
 package App;
 
+import App.services.ProjectManagementFacade;
+import java.util.Objects;
+
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.mysql.MySqlEmployeeRepository;
@@ -68,6 +71,7 @@ public class IntroPageEmployee implements Initializable {
     public TableColumn<Project,String> projectEndDate;
 
 
+    private final ProjectManagementFacade facade;
     private final ProjectRepository projectRepository;
     private final ClientRepository projectClients;
     private final TaskRepository taskRepository;
@@ -80,10 +84,18 @@ public class IntroPageEmployee implements Initializable {
 
     public IntroPageEmployee(ProjectRepository projectRepository, ClientRepository projectClients,
                         TaskRepository taskRepository, EmployeeRepository employeeRepository) {
+        this(projectRepository, projectClients, taskRepository, employeeRepository,
+                new ProjectManagementFacade(projectRepository, employeeRepository, projectClients, taskRepository));
+    }
+
+    public IntroPageEmployee(ProjectRepository projectRepository, ClientRepository projectClients,
+                          TaskRepository taskRepository, EmployeeRepository employeeRepository,
+                          ProjectManagementFacade facade) {
         this.projectRepository = projectRepository;
         this.projectClients = projectClients;
         this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
+        this.facade = Objects.requireNonNull(facade);
     }
 
     private Stage stage;
@@ -183,6 +195,7 @@ public class IntroPageEmployee implements Initializable {
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setEmployeeId(getEmployeeId());
             projectSummaryController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
+            projectSummaryController.setFacade(facade);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();

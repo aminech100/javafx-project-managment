@@ -5,28 +5,93 @@ import App.dao.entities.Employee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
+import App.dao.repositories.ProjectRepository.ProjectDates;
+import App.dao.repositories.ProjectRepository.ProjectSummary;
+import App.dao.repositories.TaskRepository.GanttTask;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 public class ProjectManagementFacade {
     private final ProjectRepository projects;
     private final EmployeeRepository employees;
     private final ClientRepository clients;
+    private final TaskRepository tasks;
 
     public ProjectManagementFacade(ProjectRepository projects, EmployeeRepository employees,
-                                   ClientRepository clients) {
+                                   ClientRepository clients, TaskRepository tasks) {
         this.projects = Objects.requireNonNull(projects);
         this.employees = Objects.requireNonNull(employees);
         this.clients = Objects.requireNonNull(clients);
+        this.tasks = Objects.requireNonNull(tasks);
     }
 
     public DashboardOverview getDashboardOverview() {
         return new DashboardOverview(load(projects::findActiveForAdmin),
                 load(employees::findAll), load(clients::findAll));
+    }
+
+    public NewProjectOptions prepareNewProject() {
+        int suggestedId;
+        try {
+            suggestedId = projects.suggestNextId();
+        } catch (IllegalStateException failure) {
+            return new NewProjectOptions(OptionalInt.empty(), Optional.empty());
+        }
+        return new NewProjectOptions(OptionalInt.of(suggestedId), load(clients::findAll));
+    }
+
+    public TaskFormOptions prepareTaskForm(int projectId) {
+        if (projectId <= 0) {
+            throw new IllegalArgumentException("A persisted project ID is required");
+        }
+        var dependencies = load(() -> tasks.findDependencyNamesByProjectId(projectId));
+        var employeeChoices = dependencies.isPresent() ? load(employees::findAll) : Optional.<List<Employee>>empty();
+        return new TaskFormOptions(dependencies, employeeChoices);
+    }
+
+    public GanttData getProjectGanttData(int projectId) {
+        Optional<ProjectDates> dates;
+        try {
+            dates = projects.findDatesById(projectId);
+        } catch (IllegalStateException failure) {
+            return new GanttData(GanttStatus.DATES_UNAVAILABLE, Optional.empty(), List.of());
+        }
+        if (dates.isEmpty()) {
+            return new GanttData(GanttStatus.DATES_NOT_FOUND, dates, List.of());
+        }
+        try {
+            return new GanttData(GanttStatus.READY, dates,
+                    List.copyOf(tasks.findGanttTasksByProjectId(projectId)));
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            return new GanttData(GanttStatus.TASKS_UNAVAILABLE, dates, List.of());
+        }
+    }
+
+    public List<ProjectSummary> getProjectSummaries(String userRole, int employeeId) {
+        if ("ADMIN_AUTH".equals(userRole)) {
+            return projects.findAllSummariesForAdmin();
+        }
+        if ("EMPLOYEE_AUTH".equals(userRole)) {
+            return projects.findSummariesForEmployee(employeeId);
+        }
+        return List.of();
+    }
+
+    public record NewProjectOptions(OptionalInt suggestedId, Optional<List<Client>> clients) {
+    }
+
+    public record TaskFormOptions(Optional<List<String>> dependencies, Optional<List<Employee>> employees) {
+    }
+
+    public enum GanttStatus { READY, DATES_UNAVAILABLE, DATES_NOT_FOUND, TASKS_UNAVAILABLE }
+
+    public record GanttData(GanttStatus status, Optional<ProjectDates> dates, List<GanttTask> tasks) {
     }
 
     private static <T> Optional<List<T>> load(Supplier<List<T>> query) {

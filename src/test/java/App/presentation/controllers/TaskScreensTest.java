@@ -1,6 +1,7 @@
 package App.presentation.controllers;
 
 import App.dao.entities.Client;
+import App.services.ProjectManagementFacade;
 import App.dao.entities.Employee;
 import App.dao.entities.Task;
 import App.dao.repositories.ClientRepository;
@@ -113,7 +114,8 @@ class TaskScreensTest {
             var repository = new FakeTaskRepository();
             FXMLLoader loader = load("addtask");
             AddtaskController form = loader.getController();
-            form.openProject(12, "Project 12", repository, EMPLOYEES);
+            form.openProject(12, "Project 12",
+                    new ProjectManagementFacade(new FakeProjectRepository(), EMPLOYEES, CLIENTS, repository), repository);
             var fields = loader.getNamespace();
             ButtonBase submit = (ButtonBase) fields.get("AddTaskButton");
             Stage stage = new Stage();
@@ -163,7 +165,9 @@ class TaskScreensTest {
             var repository = new FakeTaskRepository();
             FXMLLoader loader = load("projectdetail");
             ProjectDetailController detail = loader.getController();
-            detail.setRepositories(new FakeProjectRepository(), CLIENTS, repository, EMPLOYEES);
+            var projects = new FakeProjectRepository();
+            detail.setRepositories(projects, CLIENTS, repository, EMPLOYEES);
+            detail.setFacade(new ProjectManagementFacade(projects, EMPLOYEES, CLIENTS, repository));
             detail.setUserRole("ADMIN_AUTH");
             ButtonBase add = (ButtonBase) loader.getNamespace().get("btnAddTask");
             detail.openNewProject();
@@ -199,7 +203,9 @@ class TaskScreensTest {
             var repository = new FakeTaskRepository();
             FXMLLoader loader = load("projectdetail");
             ProjectDetailController detail = loader.getController();
-            detail.setRepositories(new FakeProjectRepository(), CLIENTS, repository, EMPLOYEES);
+            var projects = new FakeProjectRepository();
+            detail.setRepositories(projects, CLIENTS, repository, EMPLOYEES);
+            detail.setFacade(new ProjectManagementFacade(projects, EMPLOYEES, CLIENTS, repository));
             detail.setUserRole("EMPLOYEE_AUTH");
             showProject(detail, 12);
             detail.getTableData();
@@ -224,7 +230,9 @@ class TaskScreensTest {
 
     private static ProjectDetailController detail(TaskRepository repository, String role) throws IOException {
         ProjectDetailController controller = load("projectdetail").getController();
-        controller.setRepositories(new FakeProjectRepository(), CLIENTS, repository, EMPLOYEES);
+        var projects = new FakeProjectRepository();
+        controller.setRepositories(projects, CLIENTS, repository, EMPLOYEES);
+        controller.setFacade(new ProjectManagementFacade(projects, EMPLOYEES, CLIENTS, repository));
         controller.setUserRole(role);
         return controller;
     }

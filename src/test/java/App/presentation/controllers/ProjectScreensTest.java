@@ -3,6 +3,7 @@ package App.presentation.controllers;
 import App.IntroPageAdmin;
 import App.IntroPageEmployee;
 import App.dao.entities.Client;
+import App.services.ProjectManagementFacade;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
 import App.dao.repositories.ProjectRepository.NewProject;
@@ -47,6 +48,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
             summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            summary.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             Accordion accordion = (Accordion) loader.getNamespace().get("accordion");
             ButtonBase create = (ButtonBase) loader.getNamespace().get("btnProjectDetail");
 
@@ -103,6 +105,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
             summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            summary.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             summary.setAdminId(51);
             summary.setUserRole("ADMIN_AUTH");
             summary.initializeProjects(summary.getUserRole());
@@ -187,6 +190,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectdetail");
             ProjectDetailController form = loader.getController();
             form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             form.setUserRole("ADMIN_AUTH");
             form.openNewProject();
             form.getStart_date().setValue(START);
@@ -234,6 +238,7 @@ class ProjectScreensTest {
         Parent root = loader.load();
         ProjectDetailController detail = loader.getController();
         detail.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+        detail.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
         detail.setUserRole(role);
         detail.setAdminId("ADMIN_AUTH".equals(role) ? userId : 0);
         detail.setEmployeeId("EMPLOYEE_AUTH".equals(role) ? userId : 0);
@@ -326,6 +331,7 @@ class ProjectScreensTest {
             var repository = new FakeProjectRepository();
             ProjectDetailController form = load("projectdetail").getController();
             form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             form.setUserRole("EMPLOYEE_AUTH");
             form.setEmployeeId(41);
             form.showExistingProject(new ProjectSummary(EMPLOYEE_PROJECT, 27, "Client - East"));
@@ -345,6 +351,7 @@ class ProjectScreensTest {
     private static ProjectDetailController newProject(FakeProjectRepository repository) throws IOException {
         ProjectDetailController form = load("projectdetail").getController();
         form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+        form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
         form.setUserRole("ADMIN_AUTH");
         form.openNewProject();
         return form;

@@ -40,6 +40,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class IntroPageAdmin implements Initializable {
@@ -107,11 +108,18 @@ public class IntroPageAdmin implements Initializable {
 
     public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients,
                         TaskRepository taskRepository, EmployeeRepository employeeRepository) {
+        this(projectRepository, projectClients, taskRepository, employeeRepository,
+                new ProjectManagementFacade(projectRepository, employeeRepository, projectClients, taskRepository));
+    }
+
+    public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients,
+                          TaskRepository taskRepository, EmployeeRepository employeeRepository,
+                          ProjectManagementFacade facade) {
         this.projectRepository = projectRepository;
         this.projectClients = projectClients;
         this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
-        this.facade = new ProjectManagementFacade(projectRepository, employeeRepository, projectClients);
+        this.facade = Objects.requireNonNull(facade);
     }
     private final EmployeeRepository employeeRepository;
 
@@ -235,6 +243,7 @@ public class IntroPageAdmin implements Initializable {
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setAdminId(getAdminId());
             projectSummaryController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
+            projectSummaryController.setFacade(facade);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();
@@ -263,6 +272,7 @@ public class IntroPageAdmin implements Initializable {
             projectDetailController.setUserRole(getUserRole());
             projectDetailController.setAdminId(getAdminId());
             projectDetailController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
+            projectDetailController.setFacade(facade);
             projectDetailController.openNewProject();
 
             Parent p = Loader.getRoot();

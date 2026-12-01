@@ -5,6 +5,7 @@ import java.net.URL;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import App.IntroPageAdmin;
+import App.services.ProjectManagementFacade;
 import App.IntroPageEmployee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
@@ -61,10 +62,15 @@ public class ProjectSummaryController implements Initializable {
     public void setAdminId(int adminId) {
         this.adminId = adminId;
     }
+    private ProjectManagementFacade facade;
     private ProjectRepository projectRepository;
     private ClientRepository clientRepository;
     private TaskRepository taskRepository;
     private EmployeeRepository employeeRepository;
+
+    public void setFacade(ProjectManagementFacade facade) {
+        this.facade = Objects.requireNonNull(facade);
+    }
 
     public void setRepositories(ProjectRepository projects, ClientRepository clients,
                                 TaskRepository tasks, EmployeeRepository employees) {
@@ -85,6 +91,7 @@ public class ProjectSummaryController implements Initializable {
             Parent root = loader.load();
             ProjectSummaryController controller = loader.getController();
             controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setFacade(facade);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -109,11 +116,7 @@ public class ProjectSummaryController implements Initializable {
         btnProjectDetail.setDisable(!admin);
         accordion.getPanes().clear();
         try {
-            if (admin) {
-                projectRepository.findAllSummariesForAdmin().forEach(this::addProjectPane);
-            } else if ("EMPLOYEE_AUTH".equals(userRole)) {
-                projectRepository.findSummariesForEmployee(getEmployeeId()).forEach(this::addProjectPane);
-            }
+            facade.getProjectSummaries(userRole, getEmployeeId()).forEach(this::addProjectPane);
         } catch (IllegalStateException e) {
             TitledPane error = new TitledPane("Impossible de charger les projets.", null);
             error.setCollapsible(false);
@@ -144,6 +147,7 @@ public class ProjectSummaryController implements Initializable {
             Parent root = loader.load();
             ProjectDetailController controller = loader.getController();
             controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setFacade(facade);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -174,8 +178,8 @@ public class ProjectSummaryController implements Initializable {
         String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
         FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
         loader.setControllerFactory(type -> admin
-                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository)
-                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository));
+                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository, facade)
+                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository, facade));
         try {
             Parent root = loader.load();
             if (admin) {

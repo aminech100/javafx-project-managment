@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.ResourceBundle;
 
 import App.IntroPageAdmin;
+import App.services.ProjectManagementFacade;
 import App.IntroPageEmployee;
 import App.dao.entities.Client;
 import App.dao.entities.Task;
@@ -74,6 +75,7 @@ public class ProjectDetailController implements Initializable, Observer {
     private String userRole;
     private int adminId;
     private int employeeId;
+    private ProjectManagementFacade facade;
     private ProjectRepository projectRepository;
     private ClientRepository clientRepository;
     private TaskRepository taskRepository;
@@ -83,6 +85,10 @@ public class ProjectDetailController implements Initializable, Observer {
 
     private enum ProjectMode {
         UNINITIALIZED, CREATING, SAVING, EXISTING
+    }
+
+    public void setFacade(ProjectManagementFacade facade) {
+        this.facade = Objects.requireNonNull(facade);
     }
 
     public void setRepositories(ProjectRepository projects, ClientRepository clients,
@@ -199,10 +205,10 @@ public class ProjectDetailController implements Initializable, Observer {
 
         persistedProjectId = 0;
         mode = ProjectMode.CREATING;
-        try {
-            setProjectID(Integer.toString(projectRepository.suggestNextId()));
-            projectClient.getItems().setAll(clientRepository.findAll());
-        } catch (IllegalStateException e) {
+        var options = facade.prepareNewProject();
+        options.suggestedId().ifPresent(id -> setProjectID(Integer.toString(id)));
+        options.clients().ifPresent(clients -> projectClient.getItems().setAll(clients));
+        if (options.suggestedId().isEmpty() || options.clients().isEmpty()) {
             showProjectError("Impossible de préparer le nouveau projet.");
         }
     }
@@ -339,7 +345,7 @@ public class ProjectDetailController implements Initializable, Observer {
         try {
             Parent root = loader.load();
             AddtaskController controller = loader.getController();
-            controller.openProject(persistedProjectId, getProjectName().getText(), taskRepository, employeeRepository);
+            controller.openProject(persistedProjectId, getProjectName().getText(), facade, taskRepository);
             Stage taskStage = new Stage();
             taskStage.setTitle("Ajouter une tâche");
             taskStage.setScene(new Scene(root));
@@ -476,6 +482,7 @@ public class ProjectDetailController implements Initializable, Observer {
             Parent root = loader.load();
             ProjectSummaryController controller = loader.getController();
             controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setFacade(facade);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.setEmployeeId(getEmployeeId());
@@ -498,6 +505,7 @@ public class ProjectDetailController implements Initializable, Observer {
             Parent root = loader.load();
             ProjectDetailController controller = loader.getController();
             controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setFacade(facade);
             controller.setUserRole(getUserRole());
             controller.setAdminId(getAdminId());
             controller.openNewProject();
@@ -522,20 +530,26 @@ public class ProjectDetailController implements Initializable, Observer {
                 showProjectError("Enregistrez le projet avant d'afficher le diagramme.");
                 return;
             }
-            ProjectRepository.ProjectDates projectDates;
-            try {
-                projectDates = projectRepository.findDatesById(persistedProjectId).orElse(null);
-            } catch (IllegalStateException e) {
-                showProjectError("Impossible de charger les dates du projet.");
-                return;
+            var data = facade.getProjectGanttData(persistedProjectId);
+            switch (data.status()) {
+                case DATES_UNAVAILABLE -> {
+                    showProjectError("Impossible de charger les dates du projet.");
+                    return;
+                }
+                case DATES_NOT_FOUND -> {
+                    showProjectError("Dates du projet introuvables.");
+                    return;
+                }
+                case TASKS_UNAVAILABLE -> {
+                    showProjectError("Impossible de charger les tâches du diagramme.");
+                    return;
+                }
+                case READY -> { }
             }
-            if (projectDates == null) {
-                showProjectError("Dates du projet introuvables.");
-                return;
-            }
+            var projectDates = data.dates().orElseThrow();
 
             try {
-                for (var task : taskRepository.findGanttTasksByProjectId(persistedProjectId)) {
+                for (var task : data.tasks()) {
                     TaskColors.add(toRGBCode(Color.valueOf(task.color())));
                     TaskNames.add(task.name());
                     startDates.add(Date.valueOf(task.startDate()));
@@ -631,8 +645,8 @@ public class ProjectDetailController implements Initializable, Observer {
         String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
         FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
         loader.setControllerFactory(type -> admin
-                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository)
-                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository));
+                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository, facade)
+                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository, facade));
         return loader;
     }
 
