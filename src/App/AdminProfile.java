@@ -45,7 +45,7 @@ public class AdminProfile implements Initializable {
     public Label confirmationMsg;
 
     public void setAdminInfo() throws SQLException {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         Statement statement = connection.createStatement();
 
@@ -145,7 +145,7 @@ public class AdminProfile implements Initializable {
                 return;
             }
 
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
             Connection connection = singletonConnexionDB.getConnection();
 
             try{

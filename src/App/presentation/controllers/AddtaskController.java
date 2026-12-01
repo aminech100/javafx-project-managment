@@ -1,236 +1,160 @@
 package App.presentation.controllers;
 
-import App.dao.*;
-import com.jfoenix.controls.*;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
+import App.dao.entities.Employee;
+import App.dao.repositories.EmployeeRepository;
+import App.dao.repositories.TaskRepository;
+import App.dao.repositories.TaskRepository.CreateResult;
+import App.dao.repositories.TaskRepository.NewTask;
+import com.jfoenix.controls.JFXButton;
+import com.jfoenix.controls.JFXColorPicker;
+import com.jfoenix.controls.JFXDatePicker;
+import com.jfoenix.controls.JFXTextField;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
-
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
 import javafx.stage.Stage;
+import javafx.util.StringConverter;
 
-import java.io.IOException;
 import java.net.URL;
-import java.sql.*;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class AddtaskController implements Initializable {
+    @FXML private JFXTextField TaskProjectName;
+    @FXML private JFXTextField TaskProjectID;
+    @FXML private JFXTextField Task_name;
+    @FXML private JFXDatePicker task_start_date;
+    @FXML private JFXDatePicker task_end_date;
+    @FXML private JFXColorPicker task_color;
+    @FXML private Label invalid_date_label;
+    @FXML private ChoiceBox<String> dependency;
+    @FXML private ChoiceBox<Employee> employeeAssigned;
+    @FXML private JFXButton AddTaskButton;
 
-    public JFXTextField getTask_name() {
-        return Task_name;
-    }
+    private TaskRepository taskRepository;
+    private int projectId;
+    private boolean created;
 
-    public JFXTextField getAssignedto() {
-        return Assignedto;
-    }
-
-    public JFXDatePicker getTask_start_date() {
-        return task_start_date;
-    }
-
-    public JFXDatePicker getTask_end_date() {
-        return task_end_date;
-    }
-
-    public JFXColorPicker getTask_color() {
-        return task_color;
-    }
-
-
-    public JFXTextField getTaskProjectID() {
-        return TaskProjectID;
-    }
-
-    public void setProjectName(JFXTextField projectName) {
-        TaskProjectName.setText(projectName.getText());
-    }
-
-    public void setProject_id_task(JFXTextField project_id_task) {
-        getTaskProjectID().setText(project_id_task.getText());
-    }
-    final private String NO_START_DATE_ERROR = "Date de début non définie";
-    final private String INVALID_END_DATE = "Date de fin doit être supérieure à la date de début";
-    final private String NO_END_DATE_ERROR = "Date de fin non définie";
-
-    @FXML
-    private JFXTextField TaskProjectName;
-    @FXML
-    private JFXTextField TaskProjectID;
-    @FXML
-    private JFXTextField Task_name;
-    @FXML
-    private JFXTextField Assignedto;
-    @FXML
-    private JFXDatePicker task_start_date = new JFXDatePicker();
-    @FXML
-    private JFXDatePicker task_end_date = new JFXDatePicker();
-    @FXML
-    private JFXColorPicker task_color = new JFXColorPicker();
-    @FXML
-    private javafx.scene.control.Label invalid_date_label = new javafx.scene.control.Label();
-
-    private ObservableList<String> dependencyTaskList = FXCollections.observableArrayList();
-    private ObservableList<String> employeeList = FXCollections.observableArrayList();
-
-
-    public void setDependency(ChoiceBox<String> dependency) {
-        this.dependency = dependency;
-    }
-
-    public ChoiceBox<String> getDependency() {
-        return dependency;
-    }
-
-    @FXML
-    ChoiceBox<String> dependency = new ChoiceBox<String>();
-    public ChoiceBox<String> employeeAssigned = new ChoiceBox<String>();
-
-    private boolean hasValidDateRange() {
-        if (task_start_date.getValue() == null || task_end_date.getValue() == null) {
-            return false;
+    public void openProject(int projectId, String projectName, TaskRepository tasks, EmployeeRepository employees) {
+        if (projectId <= 0) {
+            throw new IllegalArgumentException("A persisted project ID is required");
         }
-        final Date startDate = Date.valueOf(task_start_date.getValue());
-        final Date endDate = Date.valueOf(task_end_date.getValue());
-
-        return endDate.compareTo(startDate) >= 0;
+        this.projectId = projectId;
+        taskRepository = Objects.requireNonNull(tasks);
+        TaskProjectID.setText(Integer.toString(projectId));
+        TaskProjectName.setText(projectName);
+        try {
+            dependency.getItems().setAll(taskRepository.findDependencyNamesByProjectId(projectId));
+            employeeAssigned.getItems().setAll(employees.findAll());
+        } catch (IllegalStateException e) {
+            AddTaskButton.setDisable(true);
+            showError("Impossible de charger les dépendances ou les employés.");
+        }
     }
 
-    public void getDependencyList() {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-        Connection connection = singletonConnexionDB.getConnection();
-        try {
-            Statement statement = connection.createStatement();
-            ResultSet rs = statement.executeQuery("SELECT task_name FROM project_task WHERE id=" + getTaskProjectID().getText());
+    public boolean wasCreated() {
+        return created;
+    }
 
-            while (rs.next()) {
-                dependencyTaskList.add(rs.getString("task_name"));
+    @Override
+    public void initialize(URL location, ResourceBundle resources) {
+        employeeAssigned.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Employee employee) {
+                return employee == null ? "" : employee.getEmpId() + " - " + employee.getEmpName();
             }
 
-            dependency.setItems(dependencyTaskList);
-
-            rs.close();
-            statement.close();
-            connection.close();
-        } catch (Exception e){
-            e.printStackTrace();
-        }
-
-    }
-
-    public void getEmployeeList() {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-        Connection connection= singletonConnexionDB.getConnection();
-        try {
-            Statement statement = connection.createStatement();
-            ResultSet rs = statement.executeQuery("SELECT id, name FROM EMPLOYEE");
-
-            while (rs.next()) {
-                employeeList.add(rs.getInt("id") + " - " + rs.getString("name"));
+            @Override
+            public Employee fromString(String text) {
+                return null;
             }
-
-            employeeAssigned.setItems(employeeList);
-
-            rs.close();
-            statement.close();
-            connection.close();
-        } catch (Exception e){
-            e.printStackTrace();
-        }
-
+        });
     }
 
     @FXML
-    private JFXButton AddTaskButton;
-
-
-    private String calcDays(JFXDatePicker start_date, JFXDatePicker end_date) throws IOException {
-        long intervalDays = (ChronoUnit.DAYS.between(start_date.getValue(), end_date.getValue()) + 1);
-        return String.valueOf(intervalDays);
-    }
-
-    @FXML
-    private void onDateChange(javafx.event.ActionEvent event) {
-        if (hasValidDateRange()) {
-            invalid_date_label.setText(null);
-        }
-        else if (task_start_date.getValue() == null) {
-            invalid_date_label.setText(NO_START_DATE_ERROR);
-        }
-        else if (task_end_date.getValue() != null){
-            invalid_date_label.setText(INVALID_END_DATE);
-        }
-        else if (event == null) {
-            invalid_date_label.setText(NO_END_DATE_ERROR);
-
-        }
-
-        if (invalid_date_label.getText() != null) {
-            invalid_date_label.setVisible(true);
-        } else {
+    private void onDateChange(ActionEvent event) {
+        String error = dateError();
+        if (error == null || task_start_date.getValue() != null && task_end_date.getValue() == null) {
             invalid_date_label.setVisible(false);
+        } else {
+            showError(error);
         }
     }
 
     @FXML
-    private void AddTaskDetail(javafx.event.ActionEvent event) throws Exception {
-        if (hasValidDateRange() && event.getSource() == AddTaskButton) {
-            invalid_date_label.setVisible(false);
-            insertProjectTask();
-        } else {
-            onDateChange(null);
-        }
-
-    }
-
-    private void insertProjectTask() {
-
-        String[] EmpArrayStr = employeeAssigned.getValue().split("-");
-        int assignedEmployeeId = Integer.parseInt(EmpArrayStr[0].trim());
-
-        if(assignedEmployeeId == 0){
-            invalid_date_label.setText("Un employé doit être selectionné.");
+    private void AddTaskDetail(ActionEvent event) {
+        if (event.getSource() != AddTaskButton || created) {
             return;
-        } else {
-            invalid_date_label.setText("");
+        }
+        if (projectId <= 0) {
+            showError("Enregistrez le projet avant d'ajouter une tâche.");
+            return;
+        }
+        String error = dateError();
+        if (error != null) {
+            showError(error);
+            return;
+        }
+        String name = Task_name.getText();
+        if (name == null || name.isBlank() || name.length() > 500) {
+            showError("Saisissez un nom de tâche valide.");
+            return;
+        }
+        Employee employee = employeeAssigned.getValue();
+        if (employee == null) {
+            showError("Un employé doit être sélectionné.");
+            return;
+        }
+        if (task_color.getValue() == null) {
+            showError("Sélectionnez une couleur.");
+            return;
+        }
+        LocalDate start = task_start_date.getValue();
+        LocalDate end = task_end_date.getValue();
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        if (days > Integer.MAX_VALUE) {
+            showError("Durée de la tâche invalide.");
+            return;
         }
 
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-        Connection connection= singletonConnexionDB.getConnection();
-
-        PreparedStatement ps = null;
-
+        NewTask task;
         try {
-            String sql = "insert into PROJECT_TASK(id,task_name, task_time, task_start_date, task_end_date, progress, color, dependency, assigned) values (?,?,?,?,?,?,?,?,?)";
-            ps = connection.prepareStatement(sql);
-            ps.setString(1, getTaskProjectID().getText());
-            ps.setString(2, getTask_name().getText());
-            ps.setString(3, calcDays(task_start_date,task_end_date) + " Jours");
-            ps.setDate(4, Date.valueOf(task_start_date.getValue()));
-            ps.setDate(5, Date.valueOf(task_end_date.getValue()));
-            ps.setString(6, "0%");
-            ps.setString(7, String.valueOf(getTask_color().getValue()));
-            ps.setString(8, dependency.getValue() == null ? "" : dependency.getValue());
-            ps.setInt(9, assignedEmployeeId);
-            ps.executeUpdate();
-
-            ps.close();
-
-        } catch (Exception e) {
-            e.printStackTrace();
+            task = new NewTask(projectId, name, start, end, (int) days,
+                    task_color.getValue().toString(), Objects.toString(dependency.getValue(), ""),
+                    Integer.parseInt(employee.getEmpId()));
+            if (taskRepository.add(task) == CreateResult.DUPLICATE_NAME) {
+                showError("Ce nom de tâche est déjà utilisé dans ce projet.");
+                return;
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            showError("Impossible d'ajouter la tâche.");
+            return;
         }
 
-
+        created = true;
+        TaskNotifications.publish("TASK_ADDED", task);
         Stage stage = (Stage) AddTaskButton.getScene().getWindow();
         stage.close();
     }
 
-
-
-    @Override
-    public void initialize(URL location, ResourceBundle resources) {
-
+    private String dateError() {
+        LocalDate start = task_start_date.getValue();
+        LocalDate end = task_end_date.getValue();
+        if (start == null) {
+            return "Date de début non définie";
+        }
+        if (end == null) {
+            return "Date de fin non définie";
+        }
+        return end.isBefore(start) ? "Date de fin doit être supérieure à la date de début" : null;
     }
 
+    private void showError(String message) {
+        invalid_date_label.setText(message);
+        invalid_date_label.setVisible(true);
+    }
 }

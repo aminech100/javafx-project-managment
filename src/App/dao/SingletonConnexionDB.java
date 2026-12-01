@@ -5,8 +5,22 @@ import java.sql.DriverManager;
 
 public class SingletonConnexionDB {
 
+    private static SingletonConnexionDB instance;
+
+    private SingletonConnexionDB() {
+    }
+
+    public static synchronized SingletonConnexionDB getInstance() {
+        if (instance == null) {
+            instance = new SingletonConnexionDB();
+        }
+        return instance;
+    }
+
+
     public Connection getConnection() {
         Connection connect = null;
+
 
         try {
             // Java Driver for connecting MySQL Database

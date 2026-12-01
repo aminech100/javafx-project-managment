@@ -1,6 +1,15 @@
 package App;
 
+import App.dao.repositories.ClientRepository;
+import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
+import App.dao.repositories.mysql.MySqlTaskRepository;
+import App.dao.repositories.mysql.MySqlProjectRepository;
+import App.dao.repositories.EmployeeRepository;
+import App.dao.repositories.mysql.MySqlClientRepository;
+import App.dao.repositories.mysql.MySqlEmployeeRepository;
 import App.dao.entities.Project;
+import App.presentation.controllers.AddEmployeeController;
 import App.presentation.controllers.AllEmployeeController;
 import App.presentation.controllers.AddClientController;
 import App.presentation.controllers.AllClientController;
@@ -23,6 +32,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -83,46 +93,42 @@ public class IntroPageAdmin implements Initializable {
     public TableColumn<Client, String> contactPerson;
 
 
-    private int projectCount, employeeCount, clientCount;
+    private int clientCount;
+    private final ProjectRepository projectRepository;
+    private final ClientRepository projectClients;
+    private final TaskRepository taskRepository;
+
+    public IntroPageAdmin() {
+        this(new MySqlProjectRepository(), new MySqlClientRepository(),
+                new MySqlTaskRepository(), new MySqlEmployeeRepository());
+    }
+
+    public IntroPageAdmin(ProjectRepository projectRepository, ClientRepository projectClients,
+                        TaskRepository taskRepository, EmployeeRepository employeeRepository) {
+        this.projectRepository = projectRepository;
+        this.projectClients = projectClients;
+        this.taskRepository = taskRepository;
+        this.employeeRepository = employeeRepository;
+    }
+    private final EmployeeRepository employeeRepository;
 
     private Stage stage;
 
-    private void getProjectTableData(){
-        //Clear the all column data from table
-        projectTableView.getItems().clear();
-        projectCount = 0;
-
+    private void getProjectTableData() {
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT project_name, start_date, end_date FROM PROJECT_INFO WHERE end_date > NOW()";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                projectCount++;
-                String projectName = rs.getString("project_name");
-                String startDate = rs.getString("start_date");
-                String endDate = rs.getString("end_date");
-
-                Project singleProject = new Project(projectName,startDate,endDate);
-                projectTableView.getItems().add(singleProject);
-            }
-
-            statement.close();
-            connection.close();
+            projectTableView.getItems().setAll(projectRepository.findActiveForAdmin().stream()
+                    .map(project -> new Project(project.name(), project.startDate().toString(), project.endDate().toString()))
+                    .toList());
+            projectCountLabel.setText("Vous avez " + projectTableView.getItems().size() + " projets");
+        } catch (IllegalStateException e) {
+            projectCountLabel.setText("Impossible de charger les projets.");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        projectCountLabel.setText("Vous avez " + String.valueOf(projectCount) + " projets");
     }
     
     public void getAdminName(int id){
         String adminName = "ADMIN";
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
@@ -141,37 +147,13 @@ public class IntroPageAdmin implements Initializable {
         }
     }
 
-    private void getEmployeeTableData(){
-        employeeTableView.getItems().clear();
-        employeeCount = 0;
-
+    private void getEmployeeTableData() {
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT id, name, designation FROM EMPLOYEE";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                employeeCount++;
-                int emId = rs.getInt("id");
-                String employeeName = rs.getString("name");
-                String employeeDesignation = rs.getString("designation");
-
-                String employeeId = String.valueOf(emId);
-
-                Employee singleEmployee = new Employee(employeeId,employeeName,employeeDesignation);
-                employeeTableView.getItems().add(singleEmployee);
-            }
-
-            statement.close();
-            connection.close();
+            employeeTableView.getItems().setAll(employeeRepository.findAll());
+            employeeCountLabel.setText(String.valueOf(employeeTableView.getItems().size()));
+        } catch (IllegalStateException e) {
+            employeeCountLabel.setText("Indisponible");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        employeeCountLabel.setText(String.valueOf(employeeCount));
     }
 
     private void getClientTableData(){
@@ -179,7 +161,7 @@ public class IntroPageAdmin implements Initializable {
         clientCount = 0;
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();
@@ -276,13 +258,15 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             ProjectSummaryController projectSummaryController = Loader.getController();
             projectSummaryController.setUserRole(getUserRole());
             projectSummaryController.setAdminId(getAdminId());
+            projectSummaryController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
             projectSummaryController.initializeProjects(getUserRole());
 
             Parent p = Loader.getRoot();
@@ -302,14 +286,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             ProjectDetailController projectDetailController = Loader.getController();
             projectDetailController.setUserRole(getUserRole());
             projectDetailController.setAdminId(getAdminId());
-            projectDetailController.getClientList();
+            projectDetailController.setRepositories(projectRepository, projectClients, taskRepository, employeeRepository);
+            projectDetailController.openNewProject();
 
             Parent p = Loader.getRoot();
             stage = (Stage) addNewProjectBtn.getScene().getWindow();
@@ -328,13 +314,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AllEmployeeController allEmpController = Loader.getController();
             allEmpController.setUserRole(getUserRole());
             allEmpController.setAdminId(getAdminId());
+            allEmpController.setEmployeeRepository(employeeRepository);
+            allEmpController.refreshEmployees();
 
             Parent p = Loader.getRoot();
             stage = (Stage) allEmployeeBtn.getScene().getWindow();
@@ -346,30 +335,27 @@ public class IntroPageAdmin implements Initializable {
 
     public void addEmployeeBtnAction(ActionEvent event) {
         if (event.getSource() == addEmployeeBtn) {
-                FXMLLoader Loader = new FXMLLoader();
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("presentation/views/AddEmployee.fxml"));
+            Parent root;
+            try {
+                root = loader.load();
+            } catch (IOException | IllegalStateException e) {
+                e.printStackTrace();
+                return;
+            }
 
-                Loader.setLocation(getClass().getResource("presentation/views/AddEmployee.fxml"));
+            AddEmployeeController controller = loader.getController();
+            controller.setAdminId(getAdminId());
+            controller.setUserRole(getUserRole());
+            controller.setEmployeeRepository(employeeRepository);
+            controller.refreshEmployeeIdPreview();
 
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-//                Parent p = Loader.getRoot();
-//                stage = (Stage) btnAddEmployee.getScene().getWindow();
-//                Scene scene = new Scene(p);
-//                stage.setScene(scene);
-//                stage.showAndWait();
-
-                Parent p = Loader.getRoot();
-                Stage stage = new Stage();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.showAndWait();
+            Stage addEmployeeStage = new Stage();
+            addEmployeeStage.setScene(new Scene(root));
+            addEmployeeStage.showAndWait();
         }
     }
-    
+
     public void addClientBtnAction(ActionEvent event) {
         if(event.getSource() == addClient){
             FXMLLoader Loader = new FXMLLoader();
@@ -378,13 +364,18 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AddClientController addClientController = Loader.getController();
             addClientController.setUserRole(getUserRole());
             addClientController.setAdminId(getAdminId());
+            addClientController.setClientRepository(
+                    new MySqlClientRepository()
+            );
+            addClientController.refreshClientIdPreview();
 
             Parent p = Loader.getRoot();
             stage = (Stage) addClient.getScene().getWindow();
@@ -402,13 +393,16 @@ public class IntroPageAdmin implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AllClientController allClientController = Loader.getController();
             allClientController.setUserRole(getUserRole());
             allClientController.setAdminId(getAdminId());
+            allClientController.setClientRepository(new MySqlClientRepository());
+            allClientController.refreshClients();
 
             Parent p = Loader.getRoot();
             stage = (Stage) allClientBtn.getScene().getWindow();

@@ -2,14 +2,15 @@ package App.presentation.controllers;
 
 import java.io.IOException;
 import java.net.URL;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
-import java.time.LocalDate;
+import java.util.Objects;
 import java.util.ResourceBundle;
-import App.dao.*;
 import App.IntroPageAdmin;
 import App.IntroPageEmployee;
+import App.dao.repositories.ClientRepository;
+import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.EmployeeRepository;
+import App.dao.repositories.TaskRepository;
+import App.dao.repositories.ProjectRepository.ProjectSummary;
 import com.jfoenix.controls.JFXButton;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -60,233 +61,143 @@ public class ProjectSummaryController implements Initializable {
     public void setAdminId(int adminId) {
         this.adminId = adminId;
     }
+    private ProjectRepository projectRepository;
+    private ClientRepository clientRepository;
+    private TaskRepository taskRepository;
+    private EmployeeRepository employeeRepository;
+
+    public void setRepositories(ProjectRepository projects, ClientRepository clients,
+                                TaskRepository tasks, EmployeeRepository employees) {
+        projectRepository = Objects.requireNonNull(projects);
+        clientRepository = Objects.requireNonNull(clients);
+        taskRepository = Objects.requireNonNull(tasks);
+        employeeRepository = Objects.requireNonNull(employees);
+    }
+
     @FXML
     private void allproject(ActionEvent event) {
-        if(event.getSource() == allproject) {
-            FXMLLoader Loader = new FXMLLoader();
-
-            Loader.setLocation(getClass().getResource("../views/projectsummary.fxml"));
-
-            try{
-                Loader.load();
-            } catch (Exception e){
-                e.printStackTrace();
-            }
-
-            ProjectSummaryController projectSummaryController = Loader.getController();
-            projectSummaryController.setUserRole(getUserRole());
-            if(getUserRole().matches("ADMIN_AUTH")) {
-                projectSummaryController.setAdminId(getAdminId());
-            } else {
-                projectSummaryController.setEmployeeId(getEmployeeId());
-            }
-            projectSummaryController.initializeProjects(getUserRole());
-
-            Parent p = Loader.getRoot();
-            stage = (Stage) allproject.getScene().getWindow();
-            Scene scene = new Scene(p);
-            stage.setScene(scene);
-            stage.show();
-        }
-    }
-    // When "All project" button is clicked
-    @FXML
-    private void ProjectDetail(ActionEvent event) throws IOException {
-            if(event.getSource() == btnProjectDetail) {
-
-                FXMLLoader Loader = new FXMLLoader();
-
-                Loader.setLocation(getClass().getResource("../views/projectdetail.fxml"));
-
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                ProjectDetailController projectDetailController = Loader.getController();
-                projectDetailController.setUserRole(getUserRole());
-                projectDetailController.getClientList();
-
-                if (getUserRole().matches("ADMIN_AUTH")) {
-                    projectDetailController.setAdminId(getAdminId());
-                } else {
-                    projectDetailController.setEmployeeId(getEmployeeId());
-                }
-
-                Parent p = Loader.getRoot();
-                stage = (Stage) allproject.getScene().getWindow();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.show();
-            }
+        if (event.getSource() != allproject) {
+            return;
         }
 
-
-    public void initializeProjects(String userRole){
-        FXMLLoader Loader = new FXMLLoader();
-        String sql;
-
-        if(userRole.matches("ADMIN_AUTH")) {
-            sql  = "SELECT * FROM PROJECT_INFO,CLIENT WHERE CLIENT.id=client_id";
-        }
-        else {
-            sql = "SELECT distinct PROJECT_INFO.id, project_name, start_date, end_date, estimated_time,client_id,CLIENT.name FROM PROJECT_INFO, PROJECT_TASK,CLIENT WHERE PROJECT_INFO.id = PROJECT_TASK.id AND CLIENT.id = client_id AND assigned="+ getEmployeeId();
-
-            btnProjectDetail.setDisable(true);
-        }
-
-
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/projectsummary.fxml"));
         try {
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-            Connection connection = singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-
-            ResultSet rs = statement.executeQuery(sql);
-
-            while (rs.next()) {
-                TitledPane titledpane = new TitledPane();
-                titledpane.setText(rs.getString("project_name"));
-                VBox content = new VBox();
-
-                String id = rs.getString("id");
-                String projectname = rs.getString("project_name");
-                String startdate = rs.getString("start_date");
-                String enddate = rs.getString("end_date");
-                String estitime = rs.getString("estimated_time");
-                String clientName = rs.getString("name");
-
-                content.getChildren().add(new Label("ID: " + id));
-                content.getChildren().add(new Label("Client: " + clientName));
-                content.getChildren().add(new Label("Désignation " + projectname));
-                content.getChildren().add(new Label("Début: " + startdate));
-                content.getChildren().add(new Label("Fin: " + enddate));
-                content.getChildren().add(new Label("Temps estimé: " + estitime + " Days"));
-                JFXButton showporject = new JFXButton("Afficher les détails du projet");
-                showporject.setStyle("-fx-background-color: linear-gradient(from 25% 25% to 100% 100%, #7a8d9b, #7a8d9b);");
-                content.getChildren().add(showporject);
-
-                titledpane.setContent(content);
-
-                accordion.getPanes().add(titledpane);
-
-                showporject.setOnAction((event) -> {
-
-                    Loader.setLocation(getClass().getResource("../views/projectdetail.fxml"));
-
-                    try {
-                        Loader.load();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-
-                    ProjectDetailController projectDetailController = Loader.getController();
-
-                    projectDetailController.setAdminId(getAdminId());
-                    projectDetailController.setUserRole(getUserRole());
-
-                    projectDetailController.setProjectID(id);
-                    projectDetailController.getProjectID().setDisable(true);
-                    projectDetailController.setProjectName(projectname);
-                    projectDetailController.getProjectName().setEditable(false);
-                    projectDetailController.setStart_date(LocalDate.parse(startdate));
-                    projectDetailController.getStart_date().setDisable(true);
-
-                    projectDetailController.setEnd_date(LocalDate.parse(enddate));
-
-                    projectDetailController.getEnd_date().setDisable(true);
-                    projectDetailController.setEsti_time(estitime);
-                    projectDetailController.getEsti_time().setEditable(false);
-
-                    // Calling getTableData() method to fill the table data from database following the above information
-                    projectDetailController.getTableData();
-                    projectDetailController.getClientList();
-
-//                    ObservableList<String> clientList = FXCollections.observableArrayList();
-//                    clientList.add(clientName);
-//                    projectDetailController.projectClient.setValue(clientName);
-                    projectDetailController.ClientNameText.setDisable(false);
-                    projectDetailController.ClientNameText.setText(clientName);
-                    projectDetailController.projectClient.setVisible(false);
-
-                    projectDetailController.setUserRole(getUserRole());
-
-                    if(getUserRole().matches("EMPLOYEE_AUTH")) {
-                        projectDetailController.setEmployeeId(getEmployeeId());
-                        projectDetailController.userIsEmployee();
-                    }
-
-                    Parent p = Loader.getRoot();
-                    stage = (Stage) showporject.getScene().getWindow();
-                    Scene scene = new Scene(p);
-                    stage.setScene(scene);
-                    stage.show();
-                });
-            }
-            rs.close();
-            connection.close();
-        } catch (Exception e) {
+            Parent root = loader.load();
+            ProjectSummaryController controller = loader.getController();
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setUserRole(getUserRole());
+            controller.setAdminId(getAdminId());
+            controller.setEmployeeId(getEmployeeId());
+            controller.initializeProjects(getUserRole());
+            stage = (Stage) allproject.getScene().getWindow();
+            stage.setScene(new Scene(root));
+            stage.show();
+        } catch (IOException | IllegalStateException e) {
             e.printStackTrace();
         }
     }
 
     @FXML
-    private JFXButton btnAddEmployee;
+    private void ProjectDetail(ActionEvent event) {
+        if (event.getSource() == btnProjectDetail && "ADMIN_AUTH".equals(getUserRole())) {
+            openDetail(btnProjectDetail, null);
+        }
+    }
+
+    public void initializeProjects(String userRole) {
+        boolean admin = "ADMIN_AUTH".equals(userRole);
+        btnProjectDetail.setDisable(!admin);
+        accordion.getPanes().clear();
+        try {
+            if (admin) {
+                projectRepository.findAllSummariesForAdmin().forEach(this::addProjectPane);
+            } else if ("EMPLOYEE_AUTH".equals(userRole)) {
+                projectRepository.findSummariesForEmployee(getEmployeeId()).forEach(this::addProjectPane);
+            }
+        } catch (IllegalStateException e) {
+            TitledPane error = new TitledPane("Impossible de charger les projets.", null);
+            error.setCollapsible(false);
+            accordion.getPanes().add(error);
+        }
+    }
+
+    private void addProjectPane(ProjectSummary summary) {
+        var project = summary.project();
+        JFXButton showProject = new JFXButton("Afficher les détails du projet");
+        showProject.setStyle("-fx-background-color: linear-gradient(from 25% 25% to 100% 100%, #7a8d9b, #7a8d9b);");
+        VBox content = new VBox(
+                new Label("ID: " + project.id()),
+                new Label("Client: " + summary.clientName()),
+                new Label("Désignation " + project.name()),
+                new Label("Début: " + project.startDate()),
+                new Label("Fin: " + project.endDate()),
+                new Label("Temps estimé: " + project.estimatedDays() + " Days"),
+                showProject
+        );
+        accordion.getPanes().add(new TitledPane(project.name(), content));
+        showProject.setOnAction(event -> openDetail(showProject, summary));
+    }
+
+    private void openDetail(JFXButton source, ProjectSummary summary) {
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/projectdetail.fxml"));
+        try {
+            Parent root = loader.load();
+            ProjectDetailController controller = loader.getController();
+            controller.setRepositories(projectRepository, clientRepository, taskRepository, employeeRepository);
+            controller.setUserRole(getUserRole());
+            controller.setAdminId(getAdminId());
+            controller.setEmployeeId(getEmployeeId());
+            if (summary == null) {
+                controller.openNewProject();
+            } else {
+                controller.showExistingProject(summary);
+                controller.getTableData();
+            }
+            stage = (Stage) source.getScene().getWindow();
+            stage.setScene(new Scene(root));
+            stage.show();
+        } catch (IOException | IllegalStateException e) {
+            e.printStackTrace();
+        }
+    }
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
     }
 
     public void homeBackBtnAction(ActionEvent event) {
-        if(event.getSource() == homeBackBtn) {
-            FXMLLoader Loader = new FXMLLoader();
-
-            if(getUserRole().matches("ADMIN_AUTH")){
-                Loader.setLocation(getClass().getResource("../views/intropageadmin.fxml"));
-
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                IntroPageAdmin introPageAdmin = Loader.getController();
-                introPageAdmin.setAdminId(getAdminId());
-                introPageAdmin.setUserRole(getUserRole());
-                introPageAdmin.getAdminName(getAdminId());
-
-                Parent p = Loader.getRoot();
-                stage = (Stage) homeBackBtn.getScene().getWindow();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.show();
-            }
-
-            else{
-                Loader.setLocation(getClass().getResource("../views/intropageemployee.fxml"));
-
-                try {
-                    Loader.load();
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-
-                IntroPageEmployee introPageEmp = Loader.getController();
-                introPageEmp.setEmployeeId(getEmployeeId());
-                introPageEmp.setUserRole(getUserRole());
-                introPageEmp.getEmployeeName(getEmployeeId());
-                introPageEmp.getProjectTableData();
-
-                Parent p = Loader.getRoot();
-                stage = (Stage) homeBackBtn.getScene().getWindow();
-                Scene scene = new Scene(p);
-                stage.setScene(scene);
-                stage.centerOnScreen();
-                stage.show();
-
-            }
+        if (event.getSource() != homeBackBtn) {
+            return;
         }
 
+        boolean admin = "ADMIN_AUTH".equals(getUserRole());
+        String view = admin ? "intropageadmin.fxml" : "intropageemployee.fxml";
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
+        loader.setControllerFactory(type -> admin
+                ? new IntroPageAdmin(projectRepository, clientRepository, taskRepository, employeeRepository)
+                : new IntroPageEmployee(projectRepository, clientRepository, taskRepository, employeeRepository));
+        try {
+            Parent root = loader.load();
+            if (admin) {
+                IntroPageAdmin controller = loader.getController();
+                controller.setAdminId(getAdminId());
+                controller.setUserRole(getUserRole());
+                controller.getAdminName(getAdminId());
+            } else {
+                IntroPageEmployee controller = loader.getController();
+                controller.setEmployeeId(getEmployeeId());
+                controller.setUserRole(getUserRole());
+                controller.getEmployeeName(getEmployeeId());
+                controller.getProjectTableData();
+            }
+            stage = (Stage) homeBackBtn.getScene().getWindow();
+            stage.setScene(new Scene(root));
+            if (!admin) {
+                stage.centerOnScreen();
+            }
+            stage.show();
+        } catch (IOException | IllegalStateException e) {
+            e.printStackTrace();
+        }
     }
 }
