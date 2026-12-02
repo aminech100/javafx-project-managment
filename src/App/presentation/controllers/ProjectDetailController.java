@@ -275,8 +275,14 @@ public class ProjectDetailController implements Initializable, Observer {
 
         mode = ProjectMode.SAVING;
         try {
-            projectRepository.add(new NewProject(projectId, name, start, end, (int) days, clientId));
-        } catch (IllegalStateException e) {
+            var result = facade.createProjectWithTasks(
+                    new NewProject(projectId, name, start, end, (int) days, clientId), List.of());
+            if (result != ProjectRepository.CreationResult.CREATED) {
+                mode = ProjectMode.CREATING;
+                showProjectError("Impossible d'ajouter le projet.");
+                return;
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
             mode = ProjectMode.CREATING;
             showProjectError("Impossible d'ajouter le projet.");
             return;

@@ -379,6 +379,9 @@ class ProjectNavigationFacadeTest {
                         : Optional.of(new ProjectDates(DATE, DATE.plusDays(2)));
             }
             @Override public int suggestNextId() { read("ID"); return 73; }
+            @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+                throw new AssertionError("Unexpected aggregate creation");
+            }
             @Override public void add(NewProject project) { writes++; }
         };
 

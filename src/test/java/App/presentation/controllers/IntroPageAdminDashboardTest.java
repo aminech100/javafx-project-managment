@@ -6,6 +6,7 @@ import App.dao.entities.Employee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 import javafx.fxml.FXMLLoader;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,9 @@ class IntroPageAdminDashboardTest {
             @Override public List<ProjectSummary> findSummariesForEmployee(int id) { throw unexpected(); }
             @Override public Optional<ProjectDates> findDatesById(int id) { throw unexpected(); }
             @Override public int suggestNextId() { throw unexpected(); }
+            @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+                throw new AssertionError("Unexpected aggregate creation");
+            }
             @Override public void add(NewProject project) { throw unexpected(); }
         };
 

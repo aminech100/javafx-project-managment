@@ -320,6 +320,9 @@ class TaskObserverIntegrationTest {
             @Override public List<ProjectSummary> findSummariesForEmployee(int id) { return List.of(); }
             @Override public java.util.Optional<ProjectDates> findDatesById(int id) { return java.util.Optional.empty(); }
             @Override public int suggestNextId() { return 1; }
+            @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+                throw new AssertionError("Unexpected aggregate creation");
+            }
             @Override public void add(NewProject project) { throw new UnsupportedOperationException(); }
         };
     }

@@ -338,6 +338,9 @@ class TaskScreensTest {
             return Optional.of(new ProjectDates(DATE, DATE.plusDays(2)));
         }
         @Override public int suggestNextId() { return 11; }
+        @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+            throw new AssertionError("Unexpected aggregate creation");
+        }
         @Override public void add(NewProject project) { throw new UnsupportedOperationException(); }
     }
 }

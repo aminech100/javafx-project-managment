@@ -10,14 +10,18 @@ import App.dao.repositories.ProjectRepository.ProjectDates;
 import App.dao.repositories.ProjectRepository.ProjectSummary;
 import App.dao.repositories.TaskRepository.GanttTask;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
+import App.patterns.observer.ProjectSubject;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class ProjectManagementFacade {
+    private static final Logger LOGGER = Logger.getLogger(ProjectManagementFacade.class.getName());
     private final ProjectRepository projects;
     private final EmployeeRepository employees;
     private final ClientRepository clients;
@@ -34,6 +38,26 @@ public class ProjectManagementFacade {
     public DashboardOverview getDashboardOverview() {
         return new DashboardOverview(load(projects::findActiveForAdmin),
                 load(employees::findAll), load(clients::findAll));
+    }
+
+    public ProjectRepository.CreationResult createProjectWithTasks(ProjectRepository.NewProject project,
+                                                                  List<TaskRepository.NewTask> tasks) {
+        if (project == null || tasks == null || tasks.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Project and tasks are required");
+        }
+        List<TaskRepository.NewTask> batch = List.copyOf(tasks);
+        var result = projects.addWithTasks(project, batch);
+        if (result == ProjectRepository.CreationResult.CREATED) {
+            // The repository returns CREATED only after committing the complete batch.
+            for (var task : batch) {
+                try {
+                    ProjectSubject.getInstance().notifyObservers("TASK_ADDED", task);
+                } catch (RuntimeException failure) {
+                    LOGGER.log(Level.WARNING, "Task committed, but observer notification failed", failure);
+                }
+            }
+        }
+        return result;
     }
 
     public NewProjectOptions prepareNewProject() {

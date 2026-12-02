@@ -19,6 +19,13 @@ public interface ProjectRepository {
 
     void add(NewProject project);
 
+    /** Creates the project and all supplied tasks atomically, or persists none of them.
+     * Existing IDs/names are checked, but uniqueness across concurrent writers requires schema constraints.
+     */
+    CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks);
+
+    enum CreationResult { CREATED, PROJECT_ID_EXISTS, DUPLICATE_TASK_NAME, EMPLOYEE_NOT_FOUND, CLIENT_NOT_FOUND }
+
     record ProjectOverview(int id, String name, LocalDate startDate, LocalDate endDate, int estimatedDays) {}
 
     record ProjectSummary(ProjectOverview project, int clientId, String clientName) {}

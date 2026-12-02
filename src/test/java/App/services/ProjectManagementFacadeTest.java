@@ -1,6 +1,8 @@
 package App.services;
 
 import App.dao.entities.Client;
+import App.patterns.observer.Observer;
+import App.patterns.observer.ProjectSubject;
 import App.dao.entities.Employee;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.EmployeeRepository;
@@ -186,6 +188,96 @@ class ProjectManagementFacadeTest {
         assertThrows(IllegalStateException.class, () -> fixture.facade.getProjectSummaries("ADMIN_AUTH", 0));
     }
 
+    @Test
+    void aggregateCreationDelegatesWholeBatchThenPublishesEachTask() {
+        var fixture = new Fixture();
+        var project = new ProjectRepository.NewProject(7, "P", DATE, DATE, 1, 5);
+        var first = new TaskRepository.NewTask(7, "First", DATE, DATE, 1, "#000000", "", 12);
+        var second = new TaskRepository.NewTask(7, "Second", DATE, DATE, 1, "#000000", "", 12);
+        var batch = new ArrayList<>(List.of(first, second));
+        var payloads = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> {
+            assertEquals(List.of("CREATE"), fixture.workflowReads);
+            assertEquals("TASK_ADDED", kind);
+            assertEquals(project, fixture.createdProject);
+            assertEquals(List.of(first, second), fixture.createdTasks);
+            payloads.add(payload);
+            batch.clear(); // Notification listeners cannot change the batch being published.
+        };
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            assertEquals(ProjectRepository.CreationResult.CREATED, fixture.facade.createProjectWithTasks(project, batch));
+            assertEquals(List.of(first, second), payloads);
+            assertThrows(UnsupportedOperationException.class, () -> fixture.createdTasks.clear());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectRepository.CreationResult.class, names = "CREATED", mode = EnumSource.Mode.EXCLUDE)
+    void aggregateRejectionPublishesNothing(ProjectRepository.CreationResult result) {
+        var fixture = new Fixture();
+        fixture.creationResult = result;
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> events.add(payload);
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            var project = new ProjectRepository.NewProject(7, "P", DATE, DATE, 1, 5);
+            var task = new TaskRepository.NewTask(7, "T", DATE, DATE, 1, "#000000", "", 12);
+            assertEquals(result, fixture.facade.createProjectWithTasks(project, List.of(task)));
+            assertTrue(events.isEmpty());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @Test
+    void aggregateFailureAndEmptyCreationPublishNothing() {
+        var fixture = new Fixture();
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> events.add(payload);
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            var project = new ProjectRepository.NewProject(7, "P", DATE, DATE, 1, 5);
+            assertEquals(ProjectRepository.CreationResult.CREATED, fixture.facade.createProjectWithTasks(project, List.of()));
+            fixture.failingStep = "CREATE";
+            assertThrows(IllegalStateException.class, () -> fixture.facade.createProjectWithTasks(project,
+                    List.of(new TaskRepository.NewTask(7, "T", DATE, DATE, 1, "#000000", "", 12))));
+            assertTrue(events.isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> fixture.facade.createProjectWithTasks(null, List.of()));
+            assertThrows(IllegalArgumentException.class, () -> fixture.facade.createProjectWithTasks(project, null));
+            assertThrows(IllegalArgumentException.class, () -> fixture.facade.createProjectWithTasks(project,
+                    java.util.Arrays.asList((TaskRepository.NewTask) null)));
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @Test
+    void aggregateObserverFailureDoesNotReportFailedSaveOrPreventNextPublication() {
+        var fixture = new Fixture();
+        var payloads = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> {
+            payloads.add(payload);
+            throw new IllegalStateException("Subscriber failure");
+        };
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            var project = new ProjectRepository.NewProject(7, "P", DATE, DATE, 1, 5);
+            var tasks = List.of(new TaskRepository.NewTask(7, "First", DATE, DATE, 1, "#000000", "", 12),
+                    new TaskRepository.NewTask(7, "Second", DATE, DATE, 1, "#000000", "", 12));
+            assertEquals(ProjectRepository.CreationResult.CREATED, fixture.facade.createProjectWithTasks(project, tasks));
+            assertEquals(tasks, payloads);
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
     enum Section { PROJECTS, EMPLOYEES, CLIENTS }
 
     private static final class Fixture {
@@ -198,6 +290,9 @@ class ProjectManagementFacadeTest {
         String failingStep;
         boolean datesMissing;
         boolean invalidChartTasks;
+        ProjectRepository.NewProject createdProject;
+        List<TaskRepository.NewTask> createdTasks;
+        ProjectRepository.CreationResult creationResult = ProjectRepository.CreationResult.CREATED;
 
         final ProjectRepository projectRepository = new ProjectRepository() {
             @Override public List<ProjectOverview> findActiveForAdmin() { return read(Section.PROJECTS, projects); }
@@ -217,6 +312,12 @@ class ProjectManagementFacadeTest {
             @Override public int suggestNextId() {
                 workflow("ID");
                 return 73;
+            }
+            @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+                workflow("CREATE");
+                createdProject = project;
+                createdTasks = tasks;
+                return creationResult;
             }
             @Override public void add(NewProject project) { throw unexpected(); }
         };

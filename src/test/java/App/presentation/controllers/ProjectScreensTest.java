@@ -6,6 +6,7 @@ import App.dao.entities.Client;
 import App.services.ProjectManagementFacade;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
 import App.dao.repositories.ProjectRepository.NewProject;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 import App.dao.repositories.ProjectRepository.ProjectSummary;
@@ -348,6 +349,39 @@ class ProjectScreensTest {
         });
     }
 
+    @Test
+    void aggregateRejectionAndValidationFailureKeepProjectEditableAndAllowRetry() throws Exception {
+        onJavaFxThread(() -> {
+            for (var rejection : ProjectRepository.CreationResult.values()) {
+                if (rejection == ProjectRepository.CreationResult.CREATED) continue;
+                var repository = new FakeProjectRepository();
+                repository.rejection = rejection;
+                var form = newProject(repository);
+                form.getProjectName().setText("Retry");
+                form.projectClient.setValue(CLIENT);
+                form.getStart_date().setValue(START);
+                form.getEnd_date().setValue(START);
+                fireDateEvent(form);
+                assertTrue(repository.inserted.isEmpty());
+                assertFalse(form.getProjectName().isDisabled());
+                assertFalse(form.getProjectID().isDisabled());
+                assertFalse(form.getEnd_date().isDisabled());
+                assertEquals("Impossible d'ajouter le projet.", form.invalid_date_label.getText());
+                repository.rejection = ProjectRepository.CreationResult.CREATED;
+                repository.invalidInsert = true;
+                fireDateEvent(form);
+                assertTrue(repository.inserted.isEmpty());
+                assertFalse(form.getProjectName().isDisabled());
+                repository.invalidInsert = false;
+                fireDateEvent(form);
+                fireDateEvent(form);
+                assertEquals(List.of(new NewProject(73, "Retry", START, START, 1, 27)), repository.inserted);
+                assertEquals(1, repository.insertAttempts);
+                assertTrue(form.getProjectName().isDisabled());
+            }
+        });
+    }
+
     private static ProjectDetailController newProject(FakeProjectRepository repository) throws IOException {
         ProjectDetailController form = load("projectdetail").getController();
         form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
@@ -380,6 +414,8 @@ class ProjectScreensTest {
         private int previewReads;
         private int insertAttempts;
         private boolean failInsert;
+        private boolean invalidInsert;
+        private CreationResult rejection = CreationResult.CREATED;
 
         @Override
         public List<ProjectOverview> findActiveForAdmin() {
@@ -412,6 +448,19 @@ class ProjectScreensTest {
         public int suggestNextId() {
             previewReads++;
             return 73;
+        }
+
+        @Override
+        public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+            assertTrue(tasks.isEmpty());
+            if (rejection != CreationResult.CREATED) {
+                return rejection;
+            }
+            if (invalidInsert) {
+                throw new IllegalArgumentException("Invalid request");
+            }
+            add(project);
+            return CreationResult.CREATED;
         }
 
         @Override

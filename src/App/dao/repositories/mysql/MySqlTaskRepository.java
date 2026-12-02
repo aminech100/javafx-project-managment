@@ -63,6 +63,14 @@ public class MySqlTaskRepository implements TaskRepository {
 
     @Override
     public CreateResult add(NewTask task) {
+        validateNewTask(task);
+        return inTransaction(connection -> insert(connection, task));
+    }
+
+    static void validateNewTask(NewTask task) {
+        if (task == null) {
+            throw new IllegalArgumentException("Invalid new task");
+        }
         validateKey(task.projectId(), task.name());
         if (task.name().isBlank() || task.name().length() > 500
                 || task.startDate() == null || task.endDate() == null || task.endDate().isBefore(task.startDate())
@@ -71,30 +79,31 @@ public class MySqlTaskRepository implements TaskRepository {
                 || task.color().length() > 100 || task.dependencyName() == null || task.dependencyName().length() > 100) {
             throw new IllegalArgumentException("Invalid new task");
         }
+    }
 
-        return inTransaction(connection -> {
-            if (!lockMatches(connection, task.projectId(), task.name()).isEmpty()) {
-                return CreateResult.DUPLICATE_NAME;
-            }
-            String sql = """
-                    INSERT INTO project_task
-                        (id, task_name, task_time, task_start_date, task_end_date, progress, color, dependency, assigned)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """;
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                statement.setInt(1, task.projectId());
-                statement.setString(2, task.name());
-                statement.setString(3, task.durationDays() + " Jours");
-                statement.setObject(4, task.startDate());
-                statement.setObject(5, task.endDate());
-                statement.setString(6, "0%");
-                statement.setString(7, task.color());
-                statement.setString(8, task.dependencyName());
-                statement.setInt(9, task.employeeId());
-                requireOne(statement.executeUpdate());
-            }
-            return CreateResult.CREATED;
-        });
+    // Caller validates the request and owns the connection/transaction.
+    static CreateResult insert(Connection connection, NewTask task) throws SQLException {
+        if (!lockMatches(connection, task.projectId(), task.name()).isEmpty()) {
+            return CreateResult.DUPLICATE_NAME;
+        }
+        String sql = """
+                INSERT INTO project_task
+                    (id, task_name, task_time, task_start_date, task_end_date, progress, color, dependency, assigned)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, task.projectId());
+            statement.setString(2, task.name());
+            statement.setString(3, task.durationDays() + " Jours");
+            statement.setObject(4, task.startDate());
+            statement.setObject(5, task.endDate());
+            statement.setString(6, "0%");
+            statement.setString(7, task.color());
+            statement.setString(8, task.dependencyName());
+            statement.setInt(9, task.employeeId());
+            requireOne(statement.executeUpdate());
+        }
+        return CreateResult.CREATED;
     }
 
     @Override
@@ -141,7 +150,7 @@ public class MySqlTaskRepository implements TaskRepository {
         });
     }
 
-    private List<String> lockMatches(Connection connection, int projectId, String taskName) throws SQLException {
+    private static List<String> lockMatches(Connection connection, int projectId, String taskName) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT progress FROM project_task" + TASK_KEY + " LIMIT 2 FOR UPDATE")) {
             statement.setInt(1, projectId);
