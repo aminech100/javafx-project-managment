@@ -410,6 +410,9 @@ class ProjectNavigationFacadeTest {
                 return List.of(new GanttTask("Task", DATE, DATE.plusDays(1),
                         "COLOR".equals(failedStep) ? "invalid-color" : "#000000"));
             }
+            @Override public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+                throw new AssertionError("Unexpected assignment");
+            }
             @Override public CreateResult add(NewTask task) { writes++; return CreateResult.CREATED; }
             @Override public MutationResult updateProgress(int id, String name, String progress) {
                 writes++; return MutationResult.APPLIED;

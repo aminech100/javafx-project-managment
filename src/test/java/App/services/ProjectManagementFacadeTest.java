@@ -9,6 +9,7 @@ import App.dao.repositories.EmployeeRepository;
 import App.dao.repositories.ProjectRepository;
 import App.dao.repositories.TaskRepository;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullSource;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -278,6 +279,119 @@ class ProjectManagementFacadeTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"EMPLOYEE_AUTH", "UNKNOWN", "", "admin_auth"})
+    @NullSource
+    void assignmentRequiresAdminBeforeAnyRepositoryAccess(String role) {
+        var fixture = new Fixture();
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> events.add(payload);
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            // Invalid arguments must not bypass the authorization check either.
+            assertThrows(SecurityException.class, () -> fixture.facade.assignTaskToEmployee(role, 0, null, 0));
+            assertTrue(fixture.workflowReads.isEmpty());
+            assertNull(fixture.lastAssignment);
+            assertTrue(events.isEmpty());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(TaskRepository.AssignmentResult.class)
+    void assignmentPropagatesResultAndPublishesOnlyCommittedChanges(TaskRepository.AssignmentResult result) {
+        var fixture = new Fixture();
+        fixture.assignmentResult = result;
+        var assignment = new TaskRepository.TaskAssignment(7, "Shared", 12);
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> {
+            assertEquals("TASK_ASSIGNED", kind);
+            assertEquals(List.of("ASSIGN"), fixture.workflowReads);
+            assertEquals(assignment, fixture.lastAssignment);
+            events.add(payload);
+        };
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            assertEquals(result, fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, "Shared", 12));
+            assertEquals(assignment, fixture.lastAssignment);
+            assertEquals(List.of("ASSIGN"), fixture.workflowReads);
+            assertEquals(result == TaskRepository.AssignmentResult.ASSIGNED ? List.of(assignment) : List.of(), events);
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @Test
+    void invalidAssignmentsNeverReachRepositoryOrPublish() {
+        var fixture = new Fixture();
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> events.add(payload);
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            for (int id : new int[]{0, -1}) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> fixture.facade.assignTaskToEmployee("ADMIN_AUTH", id, "Shared", 12));
+                assertThrows(IllegalArgumentException.class,
+                        () -> fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, "Shared", id));
+            }
+            for (String name : java.util.Arrays.asList(null, "", " ", "x".repeat(501))) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, name, 12));
+            }
+            assertTrue(fixture.workflowReads.isEmpty());
+            assertNull(fixture.lastAssignment);
+            assertTrue(events.isEmpty());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @Test
+    void failedAssignmentPublishesNothing() {
+        var fixture = new Fixture();
+        fixture.failingStep = "ASSIGN";
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> events.add(payload);
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            assertThrows(IllegalStateException.class,
+                    () -> fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, "Shared", 12));
+            assertEquals(List.of("ASSIGN"), fixture.workflowReads);
+            assertTrue(events.isEmpty());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
+    @Test
+    void assignmentObserverFailurePreservesSuccessAndPublishesOnce() {
+        var fixture = new Fixture();
+        var events = new ArrayList<Object>();
+        Observer observer = (kind, payload) -> {
+            assertEquals("TASK_ASSIGNED", kind);
+            events.add(payload);
+            throw new IllegalStateException("Subscriber failure");
+        };
+        var subject = ProjectSubject.getInstance();
+        subject.attach(observer);
+        try {
+            assertEquals(TaskRepository.AssignmentResult.ASSIGNED,
+                    fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, "Shared", 12));
+            assertEquals(List.of(new TaskRepository.TaskAssignment(7, "Shared", 12)), events);
+            fixture.assignmentResult = TaskRepository.AssignmentResult.UNCHANGED;
+            assertEquals(TaskRepository.AssignmentResult.UNCHANGED,
+                    fixture.facade.assignTaskToEmployee("ADMIN_AUTH", 7, "Shared", 12));
+            assertEquals(1, events.size());
+        } finally {
+            subject.detach(observer);
+        }
+    }
+
     enum Section { PROJECTS, EMPLOYEES, CLIENTS }
 
     private static final class Fixture {
@@ -290,6 +404,8 @@ class ProjectManagementFacadeTest {
         String failingStep;
         boolean datesMissing;
         boolean invalidChartTasks;
+        TaskRepository.TaskAssignment lastAssignment;
+        TaskRepository.AssignmentResult assignmentResult = TaskRepository.AssignmentResult.ASSIGNED;
         ProjectRepository.NewProject createdProject;
         List<TaskRepository.NewTask> createdTasks;
         ProjectRepository.CreationResult creationResult = ProjectRepository.CreationResult.CREATED;
@@ -348,6 +464,11 @@ class ProjectManagementFacadeTest {
                     throw new IllegalArgumentException("Invalid chart data");
                 }
                 return List.of(new GanttTask("Task", DATE, DATE.plusDays(1), "#000000"));
+            }
+            @Override public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+                workflow("ASSIGN");
+                lastAssignment = new TaskAssignment(projectId, taskName, employeeId);
+                return assignmentResult;
             }
             @Override public CreateResult add(NewTask task) { throw unexpected(); }
             @Override public MutationResult updateProgress(int id, String name, String progress) { throw unexpected(); }

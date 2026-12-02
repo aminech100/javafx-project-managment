@@ -60,6 +60,23 @@ public class ProjectManagementFacade {
         return result;
     }
 
+    public TaskRepository.AssignmentResult assignTaskToEmployee(String userRole, int persistedProjectId,
+                                                               String taskName, int employeeId) {
+        if (!"ADMIN_AUTH".equals(userRole)) {
+            throw new SecurityException("Only administrators may assign tasks");
+        }
+        var assignment = new TaskRepository.TaskAssignment(persistedProjectId, taskName, employeeId);
+        var result = tasks.assignEmployee(assignment.projectId(), assignment.taskName(), assignment.employeeId());
+        if (result == TaskRepository.AssignmentResult.ASSIGNED) {
+            try {
+                ProjectSubject.getInstance().notifyObservers("TASK_ASSIGNED", assignment);
+            } catch (RuntimeException failure) {
+                LOGGER.log(Level.WARNING, "Task assignment committed, but observer notification failed", failure);
+            }
+        }
+        return result;
+    }
+
     public NewProjectOptions prepareNewProject() {
         int suggestedId;
         try {

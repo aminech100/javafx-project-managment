@@ -287,6 +287,9 @@ class TaskObserverIntegrationTest {
         @Override public List<String> findDependencyNamesByProjectId(int id) { return List.of(); }
         @Override public List<GanttTask> findGanttTasksByProjectId(int id) { return List.of(); }
 
+        @Override public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+            throw new AssertionError("Unexpected assignment");
+        }
         @Override public CreateResult add(NewTask task) {
             if (fail) { throw new IllegalStateException("Repository failure"); }
             if (createResult == CreateResult.CREATED) { created.add(task); }

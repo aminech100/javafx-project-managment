@@ -293,6 +293,9 @@ class TaskScreensTest {
             return List.of(new GanttTask("Shared", DATE, DATE.plusDays(1), Color.BLUE.toString()));
         }
 
+        @Override public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+            throw new AssertionError("Unexpected assignment");
+        }
         @Override
         public CreateResult add(NewTask task) {
             failIfNeeded();

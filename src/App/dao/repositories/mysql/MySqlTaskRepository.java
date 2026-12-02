@@ -14,8 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class MySqlTaskRepository implements TaskRepository {
+    private static final Logger LOGGER = Logger.getLogger(MySqlTaskRepository.class.getName());
     private static final String TASK_KEY = " WHERE id = ? AND task_name = ?";
     private final Supplier<Connection> connections;
 
@@ -133,6 +136,78 @@ public class MySqlTaskRepository implements TaskRepository {
                 requireOne(statement.executeUpdate());
             }
         });
+    }
+
+    @Override
+    public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+        var assignment = new TaskAssignment(projectId, taskName, employeeId);
+        AssignmentResult committedResult = null;
+        try (Connection connection = getConnection()) {
+            connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            connection.setAutoCommit(false);
+            try {
+                AssignmentResult result = assignEmployee(connection, assignment);
+                if (result == AssignmentResult.ASSIGNED || result == AssignmentResult.UNCHANGED) {
+                    connection.commit();
+                    committedResult = result;
+                } else {
+                    connection.rollback();
+                }
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            if (committedResult != null) {
+                LOGGER.log(Level.WARNING, "Task assignment transaction committed, but connection close failed", failure);
+                return committedResult;
+            }
+            throw new IllegalStateException("Unable to assign task employee", failure);
+        }
+    }
+
+    private AssignmentResult assignEmployee(Connection connection, TaskAssignment assignment) throws SQLException {
+        List<Integer> matches = new ArrayList<>(2);
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT assigned FROM project_task" + TASK_KEY + " LIMIT 2 FOR UPDATE")) {
+            statement.setInt(1, assignment.projectId());
+            statement.setString(2, assignment.taskName());
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    matches.add(rows.getInt(1));
+                }
+            }
+        }
+        if (matches.isEmpty()) {
+            return AssignmentResult.NOT_FOUND;
+        }
+        if (matches.size() > 1) {
+            return AssignmentResult.AMBIGUOUS;
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id FROM employee WHERE id = ? FOR UPDATE")) {
+            statement.setInt(1, assignment.employeeId());
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    return AssignmentResult.EMPLOYEE_NOT_FOUND;
+                }
+            }
+        }
+        if (matches.get(0) == assignment.employeeId()) {
+            return AssignmentResult.UNCHANGED;
+        }
+        try (PreparedStatement statement = connection.prepareStatement("UPDATE project_task SET assigned = ?" + TASK_KEY)) {
+            statement.setInt(1, assignment.employeeId());
+            statement.setInt(2, assignment.projectId());
+            statement.setString(3, assignment.taskName());
+            requireOne(statement.executeUpdate());
+        }
+        return AssignmentResult.ASSIGNED;
     }
 
     private MutationResult mutate(int projectId, String taskName, TaskMutation mutation) {
