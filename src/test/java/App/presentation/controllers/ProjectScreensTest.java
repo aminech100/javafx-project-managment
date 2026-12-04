@@ -3,8 +3,10 @@ package App.presentation.controllers;
 import App.IntroPageAdmin;
 import App.IntroPageEmployee;
 import App.dao.entities.Client;
+import App.services.ProjectManagementFacade;
 import App.dao.repositories.ClientRepository;
 import App.dao.repositories.ProjectRepository;
+import App.dao.repositories.TaskRepository;
 import App.dao.repositories.ProjectRepository.NewProject;
 import App.dao.repositories.ProjectRepository.ProjectOverview;
 import App.dao.repositories.ProjectRepository.ProjectSummary;
@@ -47,6 +49,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
             summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            summary.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             Accordion accordion = (Accordion) loader.getNamespace().get("accordion");
             ButtonBase create = (ButtonBase) loader.getNamespace().get("btnProjectDetail");
 
@@ -103,6 +106,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectsummary");
             ProjectSummaryController summary = loader.getController();
             summary.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            summary.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             summary.setAdminId(51);
             summary.setUserRole("ADMIN_AUTH");
             summary.initializeProjects(summary.getUserRole());
@@ -187,6 +191,7 @@ class ProjectScreensTest {
             FXMLLoader loader = load("projectdetail");
             ProjectDetailController form = loader.getController();
             form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             form.setUserRole("ADMIN_AUTH");
             form.openNewProject();
             form.getStart_date().setValue(START);
@@ -234,6 +239,7 @@ class ProjectScreensTest {
         Parent root = loader.load();
         ProjectDetailController detail = loader.getController();
         detail.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+        detail.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
         detail.setUserRole(role);
         detail.setAdminId("ADMIN_AUTH".equals(role) ? userId : 0);
         detail.setEmployeeId("EMPLOYEE_AUTH".equals(role) ? userId : 0);
@@ -326,6 +332,7 @@ class ProjectScreensTest {
             var repository = new FakeProjectRepository();
             ProjectDetailController form = load("projectdetail").getController();
             form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+            form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
             form.setUserRole("EMPLOYEE_AUTH");
             form.setEmployeeId(41);
             form.showExistingProject(new ProjectSummary(EMPLOYEE_PROJECT, 27, "Client - East"));
@@ -342,9 +349,43 @@ class ProjectScreensTest {
         });
     }
 
+    @Test
+    void aggregateRejectionAndValidationFailureKeepProjectEditableAndAllowRetry() throws Exception {
+        onJavaFxThread(() -> {
+            for (var rejection : ProjectRepository.CreationResult.values()) {
+                if (rejection == ProjectRepository.CreationResult.CREATED) continue;
+                var repository = new FakeProjectRepository();
+                repository.rejection = rejection;
+                var form = newProject(repository);
+                form.getProjectName().setText("Retry");
+                form.projectClient.setValue(CLIENT);
+                form.getStart_date().setValue(START);
+                form.getEnd_date().setValue(START);
+                fireDateEvent(form);
+                assertTrue(repository.inserted.isEmpty());
+                assertFalse(form.getProjectName().isDisabled());
+                assertFalse(form.getProjectID().isDisabled());
+                assertFalse(form.getEnd_date().isDisabled());
+                assertEquals("Impossible d'ajouter le projet.", form.invalid_date_label.getText());
+                repository.rejection = ProjectRepository.CreationResult.CREATED;
+                repository.invalidInsert = true;
+                fireDateEvent(form);
+                assertTrue(repository.inserted.isEmpty());
+                assertFalse(form.getProjectName().isDisabled());
+                repository.invalidInsert = false;
+                fireDateEvent(form);
+                fireDateEvent(form);
+                assertEquals(List.of(new NewProject(73, "Retry", START, START, 1, 27)), repository.inserted);
+                assertEquals(1, repository.insertAttempts);
+                assertTrue(form.getProjectName().isDisabled());
+            }
+        });
+    }
+
     private static ProjectDetailController newProject(FakeProjectRepository repository) throws IOException {
         ProjectDetailController form = load("projectdetail").getController();
         form.setRepositories(repository, CLIENTS, TaskScreensTest.TASKS, TaskScreensTest.EMPLOYEES);
+        form.setFacade(new ProjectManagementFacade(repository, TaskScreensTest.EMPLOYEES, CLIENTS, TaskScreensTest.TASKS));
         form.setUserRole("ADMIN_AUTH");
         form.openNewProject();
         return form;
@@ -373,6 +414,8 @@ class ProjectScreensTest {
         private int previewReads;
         private int insertAttempts;
         private boolean failInsert;
+        private boolean invalidInsert;
+        private CreationResult rejection = CreationResult.CREATED;
 
         @Override
         public List<ProjectOverview> findActiveForAdmin() {
@@ -405,6 +448,19 @@ class ProjectScreensTest {
         public int suggestNextId() {
             previewReads++;
             return 73;
+        }
+
+        @Override
+        public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+            assertTrue(tasks.isEmpty());
+            if (rejection != CreationResult.CREATED) {
+                return rejection;
+            }
+            if (invalidInsert) {
+                throw new IllegalArgumentException("Invalid request");
+            }
+            add(project);
+            return CreationResult.CREATED;
         }
 
         @Override

@@ -1,7 +1,7 @@
 package App.presentation.controllers;
 
 import App.dao.entities.Employee;
-import App.dao.repositories.EmployeeRepository;
+import App.services.ProjectManagementFacade;
 import App.dao.repositories.TaskRepository;
 import App.dao.repositories.TaskRepository.CreateResult;
 import App.dao.repositories.TaskRepository.NewTask;
@@ -35,22 +35,24 @@ public class AddtaskController implements Initializable {
     @FXML private ChoiceBox<Employee> employeeAssigned;
     @FXML private JFXButton AddTaskButton;
 
+    private ProjectManagementFacade facade;
     private TaskRepository taskRepository;
     private int projectId;
     private boolean created;
 
-    public void openProject(int projectId, String projectName, TaskRepository tasks, EmployeeRepository employees) {
+    public void openProject(int projectId, String projectName, ProjectManagementFacade facade, TaskRepository tasks) {
         if (projectId <= 0) {
             throw new IllegalArgumentException("A persisted project ID is required");
         }
         this.projectId = projectId;
         taskRepository = Objects.requireNonNull(tasks);
+        this.facade = Objects.requireNonNull(facade);
         TaskProjectID.setText(Integer.toString(projectId));
         TaskProjectName.setText(projectName);
-        try {
-            dependency.getItems().setAll(taskRepository.findDependencyNamesByProjectId(projectId));
-            employeeAssigned.getItems().setAll(employees.findAll());
-        } catch (IllegalStateException e) {
+        var options = facade.prepareTaskForm(projectId);
+        options.dependencies().ifPresent(names -> dependency.getItems().setAll(names));
+        options.employees().ifPresent(employees -> employeeAssigned.getItems().setAll(employees));
+        if (options.dependencies().isEmpty() || options.employees().isEmpty()) {
             AddTaskButton.setDisable(true);
             showError("Impossible de charger les dépendances ou les employés.");
         }

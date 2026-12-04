@@ -1,5 +1,7 @@
 package App.presentation.controllers;
 
+import App.services.ProjectManagementFacade;
+
 import App.dao.entities.Task;
 import App.dao.repositories.ProjectRepository;
 import App.dao.repositories.TaskRepository;
@@ -208,7 +210,10 @@ class TaskObserverIntegrationTest {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/projectdetail.fxml"));
             loader.load();
             detail = loader.getController();
-            detail.setRepositories(nullProjectRepository(), nullClientRepository(), repository, TaskScreensTest.EMPLOYEES);
+            var projects = nullProjectRepository();
+            var clients = nullClientRepository();
+            detail.setRepositories(projects, clients, repository, TaskScreensTest.EMPLOYEES);
+            detail.setFacade(new ProjectManagementFacade(projects, TaskScreensTest.EMPLOYEES, clients, repository));
             detail.setUserRole("ADMIN_AUTH");
             detail.showExistingProject(new ProjectRepository.ProjectSummary(
                     new ProjectRepository.ProjectOverview(11, "Project", DATE, DATE, 1), 1, "Client"));
@@ -248,7 +253,9 @@ class TaskObserverIntegrationTest {
         AddFixture() throws Exception {
             loader.load();
             form = loader.getController();
-            form.openProject(11, "Project", repository, TaskScreensTest.EMPLOYEES);
+            form.openProject(11, "Project",
+                    new ProjectManagementFacade(nullProjectRepository(), TaskScreensTest.EMPLOYEES,
+                            nullClientRepository(), repository), repository);
             var fields = loader.getNamespace();
             ((TextField) fields.get("Task_name")).setText("Shared");
             ((DatePicker) fields.get("task_start_date")).setValue(DATE);
@@ -280,6 +287,9 @@ class TaskObserverIntegrationTest {
         @Override public List<String> findDependencyNamesByProjectId(int id) { return List.of(); }
         @Override public List<GanttTask> findGanttTasksByProjectId(int id) { return List.of(); }
 
+        @Override public AssignmentResult assignEmployee(int projectId, String taskName, int employeeId) {
+            throw new AssertionError("Unexpected assignment");
+        }
         @Override public CreateResult add(NewTask task) {
             if (fail) { throw new IllegalStateException("Repository failure"); }
             if (createResult == CreateResult.CREATED) { created.add(task); }
@@ -313,6 +323,9 @@ class TaskObserverIntegrationTest {
             @Override public List<ProjectSummary> findSummariesForEmployee(int id) { return List.of(); }
             @Override public java.util.Optional<ProjectDates> findDatesById(int id) { return java.util.Optional.empty(); }
             @Override public int suggestNextId() { return 1; }
+            @Override public CreationResult addWithTasks(NewProject project, List<TaskRepository.NewTask> tasks) {
+                throw new AssertionError("Unexpected aggregate creation");
+            }
             @Override public void add(NewProject project) { throw new UnsupportedOperationException(); }
         };
     }
