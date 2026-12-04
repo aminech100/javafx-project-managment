@@ -40,12 +40,13 @@ class TaskLeafMetricsTest {
         assertEquals(0, taskWithMetrics(input, "0").getDuration());
     }
 
-    // Check progress parsing at the 0% and 100% boundaries as well as typical values
+    // Check progress parsing at the 0% and 100% boundaries as well as percentage strings
     @ParameterizedTest(name = "Boundary and normal progress \"{0}\" -> {1}")
     @CsvSource({
             "0, 0.0",
             "1, 1.0",
             "50, 50.0",
+            "50%, 50.0",
             "99, 99.0",
             "100, 100.0",
             "12.5, 12.5",
@@ -68,7 +69,7 @@ class TaskLeafMetricsTest {
     // Ensure non-numeric or blank progress strings safely fall back to 0.0
     @ParameterizedTest(name = "Invalid progress \"{0}\" falls back to 0.0")
     @NullSource
-    @ValueSource(strings = {"", "   ", "abc", "50%"})
+    @ValueSource(strings = {"", "   ", "abc", "%"})
     void invalidProgressReturnsZero(String input) {
         assertEquals(0.0, taskWithMetrics("0", input).getProgress(), 0.0001);
     }
