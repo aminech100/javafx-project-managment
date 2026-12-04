@@ -46,6 +46,11 @@ class TaskLeafMetricsTest {
             "0, 0.0",
             "1, 1.0",
             "50, 50.0",
+            "50%, 50.0",
+            "0%, 0.0",
+            "100%, 100.0",
+            "12.5%, 12.5",
+            "' 40 % ', 40.0",
             "99, 99.0",
             "100, 100.0",
             "12.5, 12.5",
@@ -68,7 +73,7 @@ class TaskLeafMetricsTest {
     // Ensure non-numeric or blank progress strings safely fall back to 0.0
     @ParameterizedTest(name = "Invalid progress \"{0}\" falls back to 0.0")
     @NullSource
-    @ValueSource(strings = {"", "   ", "abc", "50%"})
+    @ValueSource(strings = {"", "   ", "abc", "%", "50%%", "50%abc"})
     void invalidProgressReturnsZero(String input) {
         assertEquals(0.0, taskWithMetrics("0", input).getProgress(), 0.0001);
     }
