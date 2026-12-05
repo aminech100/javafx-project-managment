@@ -2,6 +2,8 @@ package App.dao;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.Map;
 
 public class SingletonConnexionDB {
 
@@ -17,21 +19,20 @@ public class SingletonConnexionDB {
         return instance;
     }
 
-
     public Connection getConnection() {
-        Connection connect = null;
+        return openConnection(System.getenv());
+    }
 
-
+    static Connection openConnection(Map<String, String> environment) {
+        String url = environment.getOrDefault("EPMT_MYSQL_URL",
+                "jdbc:mysql://localhost:3306/epmtdb?connectTimeout=3000&socketTimeout=5000");
+        String user = environment.getOrDefault("EPMT_MYSQL_USER", "root");
+        String password = environment.getOrDefault("EPMT_MYSQL_PASSWORD", "");
         try {
-            // Java Driver for connecting MySQL Database
-            Class.forName("com.mysql.cj.jdbc.Driver").newInstance();
-            // port number is 3306
-            connect = DriverManager.getConnection("jdbc:mysql://localhost/epmtdb","root","");
-
-        } catch (Exception e) {
-            e.printStackTrace();
+            return DriverManager.getConnection(url, user, password);
+        } catch (SQLException e) {
+            // Driver diagnostics may contain credentials or a connection URL.
+            throw new IllegalStateException("Database connection unavailable. Check EPMT_MYSQL_* configuration.");
         }
-
-        return connect;
     }
 }
