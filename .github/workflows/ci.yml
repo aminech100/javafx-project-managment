@@ -1,0 +1,58 @@
+name: Java 17 Maven CI
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Compile and test (Java 17)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17 and Maven cache
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: pom.xml
+
+      - name: Install JavaFX display and native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            xvfb xauth libgtk-3-0t64 libasound2t64 fonts-dejavu-core
+
+      - name: Compile and run default tests (MySQL integration opt-in disabled)
+        # Bash pipefail preserves Maven failures when saving the console log.
+        # JFoenix reflection access is already configured in pom.xml.
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+            mvn --batch-mode --no-transfer-progress \
+            -Dprism.order=sw -Depmt.mysql.integration=false clean test \
+            2>&1 | tee maven-test.log
+
+      - name: Upload Maven log and Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-test-results
+          path: |
+            maven-test.log
+            target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 14
