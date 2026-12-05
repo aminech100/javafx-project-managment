@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -140,5 +141,20 @@ class ProjectSubjectTest {
     void detachUnknownObserverDoesNothing() {
         subject.detach(new RecordingObserver("unknown", null));
         subject.notifyObservers("TASK_UPDATED", null);
+    }
+
+    // Isolation: a throwing subscriber must not prevent subsequent healthy subscribers from being notified
+    @Test
+    @DisplayName("Fault isolation: throwing subscriber does not block notification of healthy subscribers")
+    void throwingSubscriberDoesNotBlockHealthySubscribers() {
+        register((eventType, data) -> {
+            throw new IllegalStateException("Simulated subscriber crash");
+        });
+        RecordingObserver healthy = register(new RecordingObserver("healthy", null));
+        Object payload = new Object();
+
+        assertDoesNotThrow(() -> subject.notifyObservers("TASK_UPDATED", payload));
+        assertEquals(List.of("TASK_UPDATED"), healthy.events);
+        assertSame(payload, healthy.payloads.get(0));
     }
 }
