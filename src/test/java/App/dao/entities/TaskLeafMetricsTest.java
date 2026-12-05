@@ -40,7 +40,7 @@ class TaskLeafMetricsTest {
         assertEquals(0, taskWithMetrics(input, "0").getDuration());
     }
 
-    // Check progress parsing at the 0% and 100% boundaries as well as typical values
+    // Check progress parsing at the 0% and 100% boundaries as well as percentage strings
     @ParameterizedTest(name = "Boundary and normal progress \"{0}\" -> {1}")
     @CsvSource({
             "0, 0.0",
