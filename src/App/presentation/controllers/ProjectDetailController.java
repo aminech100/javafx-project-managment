@@ -24,9 +24,12 @@ import App.dao.repositories.ProjectRepository.ProjectSummary;
 import App.chart.DateAxis;
 import App.chart.GanttChartController;
 import App.chart.GanttChartController.ExtraData;
+import App.patterns.adapter.FacadeGanttDataAdapter;
+import App.patterns.adapter.GanttChartDataSource;
 import App.patterns.observer.Observer;
 import App.patterns.observer.ProjectSubject;
 import com.jfoenix.controls.*;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.XYChart;
@@ -82,6 +85,8 @@ public class ProjectDetailController implements Initializable, Observer {
     private EmployeeRepository employeeRepository;
     private int persistedProjectId;
     private ProjectMode mode = ProjectMode.UNINITIALIZED;
+    private volatile boolean disposed;
+    private boolean publishingOwnMutation;
 
     private enum ProjectMode {
         UNINITIALIZED, CREATING, SAVING, EXISTING
@@ -396,7 +401,7 @@ public class ProjectDetailController implements Initializable, Observer {
         try {
             if (reportMutation(taskRepository.updateProgress(persistedProjectId, task.getTaskName(), progress))) {
                 task.setTaskProgress(progress);
-                TaskNotifications.publish("TASK_UPDATED", task);
+                publishOwnTaskEvent("TASK_UPDATED", task);
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             showProjectError("Impossible de modifier la progression.");
@@ -451,6 +456,18 @@ public class ProjectDetailController implements Initializable, Observer {
         });
         projectClient.valueProperty().addListener((observable, previous, selected) -> saveWhenReady());
         ProjectName.setOnAction(event -> saveWhenReady());
+
+        tableview.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null && newScene == null) {
+                dispose();
+            } else if (newScene != null) {
+                newScene.windowProperty().addListener((wObs, oldWindow, newWindow) -> {
+                    if (newWindow != null) {
+                        newWindow.setOnHidden(e -> dispose());
+                    }
+                });
+            }
+        });
     }
 
     private void saveWhenReady() {
@@ -471,7 +488,7 @@ public class ProjectDetailController implements Initializable, Observer {
         try {
             if (reportMutation(taskRepository.delete(persistedProjectId, selected.getTaskName()))) {
                 tableview.getItems().remove(selected);
-                TaskNotifications.publish("TASK_DELETED", selected);
+                publishOwnTaskEvent("TASK_DELETED", selected);
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             showProjectError("Impossible de supprimer la tâche.");
@@ -494,6 +511,7 @@ public class ProjectDetailController implements Initializable, Observer {
             controller.setEmployeeId(getEmployeeId());
             controller.initializeProjects(getUserRole());
             stage = (Stage) allproject.getScene().getWindow();
+            dispose();
             stage.setScene(new Scene(root));
             stage.show();
         } catch (IOException | IllegalStateException e) {
@@ -516,6 +534,7 @@ public class ProjectDetailController implements Initializable, Observer {
             controller.setAdminId(getAdminId());
             controller.openNewProject();
             stage = (Stage) btnProjectDetail.getScene().getWindow();
+            dispose();
             stage.setScene(new Scene(root));
             stage.show();
         } catch (IOException | IllegalStateException e) {
@@ -524,95 +543,72 @@ public class ProjectDetailController implements Initializable, Observer {
     }
 
     public void showGanttChart(ActionEvent event) {
-        List<java.util.Date> startDates = new ArrayList<java.util.Date>();
-        List<java.util.Date> endDates = new ArrayList<java.util.Date>();
-        ArrayList<String> TaskNames = new ArrayList<String>();
-        ArrayList<String> TaskColors = new ArrayList<>();
-        int count = 0;
-
-        if(event.getSource() == GanttChartButton){
-
-            if (persistedProjectId <= 0) {
-                showProjectError("Enregistrez le projet avant d'afficher le diagramme.");
+        if (event.getSource() != GanttChartButton) {
+            return;
+        }
+        if (persistedProjectId <= 0) {
+            showProjectError("Enregistrez le projet avant d'afficher le diagramme.");
+            return;
+        }
+        var data = facade.getProjectGanttData(persistedProjectId);
+        switch (data.status()) {
+            case DATES_UNAVAILABLE -> {
+                showProjectError("Impossible de charger les dates du projet.");
                 return;
             }
-            var data = facade.getProjectGanttData(persistedProjectId);
-            switch (data.status()) {
-                case DATES_UNAVAILABLE -> {
-                    showProjectError("Impossible de charger les dates du projet.");
-                    return;
-                }
-                case DATES_NOT_FOUND -> {
-                    showProjectError("Dates du projet introuvables.");
-                    return;
-                }
-                case TASKS_UNAVAILABLE -> {
-                    showProjectError("Impossible de charger les tâches du diagramme.");
-                    return;
-                }
-                case READY -> { }
+            case DATES_NOT_FOUND -> {
+                showProjectError("Dates du projet introuvables.");
+                return;
             }
-            var projectDates = data.dates().orElseThrow();
-
-            try {
-                for (var task : data.tasks()) {
-                    TaskColors.add(toRGBCode(Color.valueOf(task.color())));
-                    TaskNames.add(task.name());
-                    startDates.add(Date.valueOf(task.startDate()));
-                    endDates.add(Date.valueOf(task.endDate()));
-                    ++count;
-                }
-            } catch (IllegalStateException | IllegalArgumentException e) {
+            case TASKS_UNAVAILABLE -> {
                 showProjectError("Impossible de charger les tâches du diagramme.");
                 return;
             }
-
-            final DateAxis xAxis = new DateAxis();
-            final CategoryAxis yAxis = new CategoryAxis();
-
-            final GanttChartController<java.util.Date,String> chart = new GanttChartController<>(xAxis,yAxis);
-            xAxis.setLabel("");
-            xAxis.setTickLabelFill(Color.DARKRED);
-            xAxis.setTickLabelGap(10);
-            xAxis.setLowerBound(Date.valueOf(projectDates.startDate()));
-            xAxis.setUpperBound(Date.valueOf(projectDates.endDate()));
-            xAxis.averageTickGap();
-            xAxis.setTickLength(15);
-            xAxis.setMaxWidth(1000);
-            xAxis.setMinWidth(1000);
-            xAxis.setAutoRanging(false);
-            xAxis.setTickLabelRotation(90);
-
-            yAxis.setLabel("");
-            yAxis.setTickLabelFill(Color.GREEN);
-            yAxis.setTickLabelGap(10);
-            yAxis.setCategories(FXCollections.observableArrayList(TaskNames.stream().distinct().toList()));
-
-            chart.setTitle(getProjectName().getText());
-            chart.setLegendVisible(false);
-            chart.setBlockHeight(50);
-
-            for (int i =0; i<count; i++) {
-                double length = xAxis.getDisplayPositionDate(startDates.get(i), endDates.get(i));
-                XYChart.Series series = new XYChart.Series();
-                series.getData().add(new XYChart.Data(startDates.get(i), TaskNames.get(i), new ExtraData( length, TaskColors.get(i))));
-                chart.getData().add(series);
-            }
-
-            chart.getStylesheets().add(getClass().getResource("/App/chart/GanttChart.css").toExternalForm());
-
-            Scene scene  = new Scene(chart,1200,600);
-            stage = (Stage) GanttChartButton.getScene().getWindow();
-            stage.setX(scene.getX()+50);
-            stage.setScene(scene);
-            stage.show();
+            case READY -> { }
         }
-    }
-    private String toRGBCode(Color color) {
-        return String.format( "#%02X%02X%02X",
-                (int)( color.getRed() * 255 ),
-                (int)( color.getGreen() * 255 ),
-                (int)( color.getBlue() * 255 ) );
+
+        GanttChartDataSource chartDataSource;
+        try {
+            chartDataSource = new FacadeGanttDataAdapter(data);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            showProjectError("Impossible de charger les tâches du diagramme.");
+            return;
+        }
+
+        final DateAxis xAxis = new DateAxis();
+        final CategoryAxis yAxis = new CategoryAxis();
+
+        final GanttChartController<java.util.Date, String> chart = new GanttChartController<>(xAxis, yAxis);
+        xAxis.setLabel("");
+        xAxis.setTickLabelFill(Color.DARKRED);
+        xAxis.setTickLabelGap(10);
+        xAxis.setLowerBound(chartDataSource.getLowerBound());
+        xAxis.setUpperBound(chartDataSource.getUpperBound());
+        xAxis.averageTickGap();
+        xAxis.setTickLength(15);
+        xAxis.setMaxWidth(1000);
+        xAxis.setMinWidth(1000);
+        xAxis.setAutoRanging(false);
+        xAxis.setTickLabelRotation(90);
+
+        yAxis.setLabel("");
+        yAxis.setTickLabelFill(Color.GREEN);
+        yAxis.setTickLabelGap(10);
+        yAxis.setCategories(FXCollections.observableArrayList(chartDataSource.getCategoryNames()));
+
+        chart.setTitle(getProjectName().getText());
+        chart.setLegendVisible(false);
+        chart.setBlockHeight(50);
+        chart.getData().addAll(chartDataSource.buildSeries(xAxis::getDisplayPositionDate));
+
+        chart.getStylesheets().add(getClass().getResource("/App/chart/GanttChart.css").toExternalForm());
+
+        Scene scene = new Scene(chart, 1200, 600);
+        stage = (Stage) GanttChartButton.getScene().getWindow();
+        dispose();
+        stage.setX(scene.getX() + 50);
+        stage.setScene(scene);
+        stage.show();
     }
 
     public void homeBackBtnAction(ActionEvent event) {
@@ -637,6 +633,7 @@ public class ProjectDetailController implements Initializable, Observer {
                 controller.getProjectTableData();
             }
             stage = (Stage) homeBackBtn.getScene().getWindow();
+            dispose();
             stage.setScene(new Scene(root));
             if (!admin) {
                 stage.centerOnScreen();
@@ -664,10 +661,57 @@ public class ProjectDetailController implements Initializable, Observer {
     }
 
 
+    private void publishOwnTaskEvent(String eventType, Object payload) {
+        publishingOwnMutation = true;
+        try {
+            TaskNotifications.publish(eventType, payload);
+        } finally {
+            publishingOwnMutation = false;
+        }
+    }
+
+    public void dispose() {
+        disposed = true;
+        ProjectSubject.getInstance().detach(this);
+    }
+
     @Override
     public void update(String eventType, Object data) {
-        if ("TASK_UPDATED".equals(eventType) || "TASK_DELETED".equals(eventType) || "TASK_ADDED".equals(eventType)) {
-            System.out.println("ProjectDetailController notified of event: " + eventType);
+        if (disposed || publishingOwnMutation || !isRelevantTaskEvent(eventType, data)) {
+            return;
         }
+        Runnable refresh = () -> {
+            if (!disposed) {
+                getTableData();
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            refresh.run();
+        } else {
+            Platform.runLater(refresh);
+        }
+    }
+
+    private boolean isRelevantTaskEvent(String eventType, Object data) {
+        if (persistedProjectId <= 0 || taskRepository == null || tableview == null) {
+            return false;
+        }
+        boolean supportedEvent = "TASK_UPDATED".equals(eventType)
+                || "TASK_DELETED".equals(eventType)
+                || "TASK_ADDED".equals(eventType)
+                || "TASK_ASSIGNED".equals(eventType);
+        if (!supportedEvent) {
+            return false;
+        }
+        if (data instanceof TaskRepository.NewTask newTask) {
+            return newTask.projectId() == persistedProjectId;
+        }
+        if (data instanceof TaskRepository.TaskAssignment assignment) {
+            return assignment.projectId() == persistedProjectId;
+        }
+        if (data instanceof Integer projectId) {
+            return projectId == persistedProjectId;
+        }
+        return data instanceof Task;
     }
 }
