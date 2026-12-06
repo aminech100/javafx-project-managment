@@ -53,6 +53,12 @@ Database connection parameters are externalized via environment variables (no ha
    ```
    If the database is unreachable, `SingletonConnexionDB` fails safely with a generic `IllegalStateException` without exposing credentials or connection strings.
 
+### Optional local MySQL with Docker Compose
+
+Keep JavaFX on the host and run the database with the pinned MySQL 8.4 LTS image. Copy `.env.example` to `.env`, replace both password placeholders, then run `docker compose config --quiet` and `docker compose up -d --wait --wait-timeout 240`. Export the same application credentials as `EPMT_MYSQL_USER` / `EPMT_MYSQL_PASSWORD`, and set `EPMT_MYSQL_URL` to `jdbc:mysql://localhost:3307/epmtdb?connectTimeout=3000&socketTimeout=5000` (adjust the host port if changed).
+
+The SQL dump imports only on first initialization of the persistent volume. Its legacy login credentials are local demonstration data. See [Docker setup, persistence and integration tests](docs/docker.md) for full instructions; Compose does not export `.env` values into the host Java process.
+
 ### Running the Application (Java 17 + JavaFX + JFoenix)
 Because JFoenix 9 uses reflection on JavaFX skins under Java 17, compile with Maven and launch with `--add-opens=java.base/java.lang.reflect=ALL-UNNAMED`:
 
