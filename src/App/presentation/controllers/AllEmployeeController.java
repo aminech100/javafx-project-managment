@@ -1,7 +1,7 @@
 package App.presentation.controllers;
 
 import App.dao.entities.Employee;
-import App.dao.*;
+import App.dao.repositories.EmployeeRepository;
 import App.IntroPageAdmin;
 import com.jfoenix.controls.JFXButton;
 import javafx.event.ActionEvent;
@@ -15,10 +15,9 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class AllEmployeeController implements  Initializable{
@@ -56,39 +55,19 @@ public class AllEmployeeController implements  Initializable{
     public TableColumn<Employee, String> empEmail;
     public TableColumn<Employee, String> empPhone;
 
-    private void getEmployeeTableData(){
-        //Clear the all column data from table
-        employeeTableView.getItems().clear();
-        int employeeCount = 0;
+    private EmployeeRepository employeeRepository;
 
+    public void setEmployeeRepository(EmployeeRepository repository) {
+        employeeRepository = Objects.requireNonNull(repository);
+    }
+
+    public void refreshEmployees() {
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
-            Connection connection= singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT * FROM EMPLOYEE";
-            ResultSet rs = statement.executeQuery(sql);
-            while (rs.next()) {
-                employeeCount++;
-                String empID = rs.getString("id");
-                String employeeName = rs.getString("name");
-                String empDesig = rs.getString("designation");
-                String empDep = rs.getString("department");
-                String empPhone = rs.getString("contact");
-                String empMail = rs.getString("email");
-
-                Employee singleEmployee = new Employee(empID, employeeName, empDep, empDesig, empPhone, empMail);
-                employeeTableView.getItems().add(singleEmployee);
-            }
-
-            statement.close();
-            connection.close();
+            employeeTableView.getItems().setAll(employeeRepository.findAll());
+            employeeCountLabel.setText("Total des employés : " + employeeTableView.getItems().size());
+        } catch (IllegalStateException e) {
+            employeeCountLabel.setText("Impossible de charger les employés.");
         }
-        catch (Exception e){
-            e.printStackTrace();
-        }
-
-        employeeCountLabel.setText("Total des employés : " + String.valueOf(employeeCount));
     }
 
     @Override
@@ -100,8 +79,6 @@ public class AllEmployeeController implements  Initializable{
         empEmail.setCellValueFactory(new PropertyValueFactory<>("empEmail"));
         empPhone.setCellValueFactory(new PropertyValueFactory<>("empPhone"));
         employeeTableView.setEditable(true);
-
-        getEmployeeTableData();
     }
 
     public void homeBackBtnAction(ActionEvent event) {
@@ -112,8 +89,9 @@ public class AllEmployeeController implements  Initializable{
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             IntroPageAdmin introPageAdmin = Loader.getController();
@@ -133,17 +111,20 @@ public class AllEmployeeController implements  Initializable{
         if(event.getSource() == AddEmployeeBtn) {
             FXMLLoader Loader = new FXMLLoader();
 
-            Loader.setLocation(getClass().getResource("../views/addemployee.fxml"));
+            Loader.setLocation(getClass().getResource("../views/AddEmployee.fxml"));
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AddEmployeeController addEmpController = Loader.getController();
             addEmpController.setAdminId(getAdminId());
             addEmpController.setUserRole(getUserRole());
+            addEmpController.setEmployeeRepository(employeeRepository);
+            addEmpController.refreshEmployeeIdPreview();
 
             Parent p = Loader.getRoot();
             Stage stage = new Stage();

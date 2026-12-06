@@ -32,7 +32,7 @@ public class GanttChart extends Application {
     public void start(Stage stage) throws Exception {
 
         try {
-            SingletonConnexionDB singletonConnexionDB =new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB =SingletonConnexionDB.getInstance();
             Connection connection= singletonConnexionDB.getConnection();
 
             Statement statement = connection.createStatement();

@@ -46,7 +46,7 @@ public class EmployeeProfile implements Initializable {
     public Label confirmationMsg;
 
     public void setEmpInfo() throws SQLException {
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+        SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
         Connection connection = singletonConnexionDB.getConnection();
         Statement statement = connection.createStatement();
 
@@ -145,7 +145,7 @@ public class EmployeeProfile implements Initializable {
                 return;
             }
 
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
+            SingletonConnexionDB singletonConnexionDB = SingletonConnexionDB.getInstance();
             Connection connection = singletonConnexionDB.getConnection();
 
             try{

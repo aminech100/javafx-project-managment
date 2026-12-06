@@ -2,28 +2,25 @@ package App.presentation.controllers;
 
 
 import App.Alertbox;
-import App.dao.*;
+import App.dao.entities.Employee;
+import App.dao.repositories.EmployeeRepository;
 
 import com.jfoenix.controls.JFXComboBox;
 import com.jfoenix.controls.JFXPasswordField;
 import com.jfoenix.controls.JFXTextField;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
-import javafx.scene.Parent;
+import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.stage.Stage;
 
 import java.net.URL;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.*;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class AddEmployeeController implements Initializable {
 
-    Stage stage;
-    Parent root;
     private int adminId;
 
     public int getAdminId() {
@@ -90,92 +87,69 @@ public class AddEmployeeController implements Initializable {
     @FXML
     private JFXTextField employee_department;
     @FXML
-    JFXComboBox<String>boxEmpGender = new JFXComboBox<>();
+    private JFXComboBox<String> boxEmpGender;
     @FXML
     private JFXTextField employee_id;
-    private int empid;
+    private EmployeeRepository employeeRepository;
 
     public Label errorMsg;
 
-    private void setEmployeeId() throws Exception{
+    public void setEmployeeRepository(EmployeeRepository repository) {
+        employeeRepository = Objects.requireNonNull(repository);
+    }
 
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-        Connection connection = singletonConnexionDB.getConnection();
-        Statement statement = connection.createStatement();
-        String sql1 = "SELECT MAX(id) as id FROM EMPLOYEE";
-        ResultSet rs = statement.executeQuery(sql1);
-        if(rs.next()) {
-             empid = rs.getInt("id");
+    public void refreshEmployeeIdPreview() {
+        try {
+            employee_id.setText(Integer.toString(employeeRepository.suggestNextId()));
+            employee_id.setPromptText("");
+        } catch (IllegalStateException e) {
+            employee_id.clear();
+            employee_id.setPromptText("Identifiant estimé indisponible");
         }
-
-
-        employee_id.setText(Integer.toString(empid+1));
     }
 
     @FXML
-    private void AddEmployee(javafx.event.ActionEvent event) throws Exception {
+    private void AddEmployee(ActionEvent event) {
         insertEmployee();
     }
 
     private void insertEmployee() {
+        String name = employee_name.getText();
+        String department = employee_department.getText();
+        String designation = employee_designation.getText();
+        String contact = employee_contact.getText();
+        String email = employee_email.getText();
+        String gender = boxEmpGender.getValue();
+        String username = employee_username.getText();
+        String password = employee_password.getText();
 
-        String employeeName = getEmployee_name().getText();
-        String department = getEmployee_department().getText();
-        String password = getEmployee_password().getText();
-        String username = getEmployee_username().getText();
-
-        if(employeeName.trim().isEmpty() || department.trim().isEmpty() || password.trim().isEmpty() || username.trim().isEmpty()){
-            errorMsg.setText("Veillez remplir tous les champs correctement!");
+        if (isBlank(name) || isBlank(department) || isBlank(designation)
+                || isBlank(contact) || isBlank(email) || isBlank(gender)
+                || isBlank(username) || isBlank(password)) {
+            errorMsg.setText("Veuillez remplir tous les champs correctement.");
             return;
         }
 
-
-        SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-        Connection connection = singletonConnexionDB.getConnection();
-        PreparedStatement ps = null;
-        PreparedStatement psa = null;
-
-
+        Employee employee = new Employee("", name, department, designation, contact, email);
         try {
-
-            String sql = "insert into EMPLOYEE(name, email, contact, department, designation, gender) values (?,?,?,?,?,?)";
-            ps = connection.prepareStatement(sql);
-            ps.setString(1, getEmployee_name().getText());
-            ps.setString(2, getEmployee_email().getText());
-            ps.setString(3, getEmployee_contact().getText());
-            ps.setString(4, getEmployee_department().getText());
-            ps.setString(5, getEmployee_designation().getText());
-            ps.setString(6, boxEmpGender.getValue());
-            ps.executeUpdate();
-
-            ps.close();
-
-            String sql_auth = "insert into EMPLOYEE_AUTH(username, password) values (?,?)";
-            psa = connection.prepareStatement(sql_auth);
-            psa.setString(1, getEmployee_name().getText());
-            psa.setString(2, getEmployee_password().getText());
-            psa.executeUpdate();
-
-            psa.close();
-            String message = (boxEmpGender.getValue()=="Masculin"?"M. "+getEmployee_name().getText():"Mme. ")+getEmployee_name().getText()+" a été ajouté avec succès.";
-            Alertbox.display("Confirmation",message);
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            errorMsg.setText(e.getMessage());
+            employeeRepository.add(employee, gender, username, password);
+        } catch (IllegalStateException e) {
+            errorMsg.setText("Impossible d'ajouter l'employé.");
+            return;
         }
 
+        String title = "Masculin".equals(gender) ? "M. " : "Mme. ";
+        Alertbox.display("Confirmation", title + name + " a été ajouté avec succès.");
         Stage stage = (Stage) AddEmployeeButton.getScene().getWindow();
         stage.close();
     }
 
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        try {
-            setEmployeeId();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        boxEmpGender.getItems().addAll("Masculin","Féminin");
+        boxEmpGender.getItems().addAll("Masculin", "Féminin");
     }
 }

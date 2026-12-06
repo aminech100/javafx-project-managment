@@ -1,94 +1,225 @@
 package App.dao.entities;
 
-import javafx.beans.property.SimpleStringProperty;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import App.models.composite.ProjectItem;
+import App.patterns.state.TaskState;
+import App.patterns.state.PendingState;
+import App.patterns.state.InProgressState;
+import App.patterns.state.CompletedState;
 
-import java.text.SimpleDateFormat;
+import java.math.BigDecimal;
+import java.util.Objects;
 
-public class Task {
+/**
+ * Entity representing a project task.
+ * Acts as a Leaf in the GoF Composite pattern.
+ * Implements clean Java POJO encapsulation with the GoF Builder pattern.
+ */
+public class Task implements ProjectItem {
+    private String taskName;
+    private String taskTime;
+    private String taskStartDate;
+    private String taskEndDate;
+    private String taskProgress;
+    private TaskState state = new PendingState();
+    private String taskColor;
+    private String taskDependency;
+    private String taskAssigned;
 
-    private SimpleStringProperty TaskName;
-    private SimpleStringProperty TaskTime;
-    private SimpleStringProperty TaskStartDate;
-    private SimpleStringProperty TaskEndDate;
-    private SimpleStringProperty TaskProgress;
-    private SimpleStringProperty TaskColor;
-    private SimpleStringProperty TaskDependency;
-    private SimpleStringProperty TaskAssinged;
-
-    public Task(String taskName, String taskTime, String taskStartDate, String taskEndDate, String taskProgress, String taskColor, String taskDependency, String taskAssinged) {
-        TaskName = new SimpleStringProperty(taskName);
-        TaskTime = new SimpleStringProperty(taskTime);
-        TaskStartDate = new SimpleStringProperty(taskStartDate);
-        TaskEndDate = new SimpleStringProperty(taskEndDate);
-        TaskProgress = new SimpleStringProperty(taskProgress);
-        TaskColor = new SimpleStringProperty(taskColor);
-        TaskDependency = new SimpleStringProperty(taskDependency);
-        TaskAssinged = new SimpleStringProperty(taskAssinged);
+    public Task() {
     }
 
-    public String getTaskName() {
-        return TaskName.get();
+    private Task(Builder builder) {
+        this.taskName = builder.taskName;
+        this.taskTime = builder.taskTime;
+        this.taskStartDate = builder.taskStartDate;
+        this.taskEndDate = builder.taskEndDate;
+        setTaskProgress(builder.taskProgress);
+        this.taskColor = builder.taskColor;
+        this.taskDependency = builder.taskDependency;
+        this.taskAssigned = builder.taskAssigned;
     }
 
-    public void setTaskName(String taskName) {
-        TaskName = new SimpleStringProperty(taskName);
+    // --- ProjectItem (Composite Leaf implementation) ---
+
+    @Override
+    public String getTitle() {
+        return getTaskName();
     }
 
-    public String getTaskTime() {
-        return TaskTime.get();
+    @Override
+    public int getDuration() {
+        if (taskTime == null || taskTime.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(taskTime.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
-    public void setTaskTime(String taskTime) {
-        TaskTime = new SimpleStringProperty(taskTime);
+    @Override
+    public double getProgress() {
+        if (taskProgress == null || taskProgress.trim().isEmpty()) {
+            return 0.0;
+        }
+        try {
+            String progress = taskProgress.trim();
+            if (progress.endsWith("%")) {
+                progress = progress.substring(0, progress.length() - 1).trim();
+            }
+            return Double.parseDouble(progress);
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
     }
 
-    public String getTaskStartDate() {
-        return TaskStartDate.get();
+    @Override
+    public void print(String indent) {
+        System.out.println(indent + "- [Task] " + getTitle() + " (Duration: " + getDuration() + "h, Progress: " + getProgress() + "%)");
     }
 
-    public void setTaskStartDate(String taskStartDate) {
-        TaskStartDate = new SimpleStringProperty(taskStartDate);
-    }
 
-    public String getTaskEndDate() {
-        return TaskEndDate.get();
-    }
+    public String getTaskName() { return taskName; }
+    public String getTaskTime() { return taskTime; }
+    public String getTaskStartDate() { return taskStartDate; }
+    public String getTaskEndDate() { return taskEndDate; }
+    public String getTaskProgress() { return taskProgress; }
+    public String getTaskColor() { return taskColor; }
+    public String getTaskDependency() { return taskDependency; }
+    public String getTaskAssigned() { return taskAssigned; }
+    public String getTaskAssinged() { return taskAssigned; }
 
-    public void setTaskEndDate(String taskEndDate) {
-        TaskEndDate = new SimpleStringProperty(taskEndDate);
-    }
-
-    public String getTaskProgress() {
-        return TaskProgress.get();
-    }
-
+    public void setTaskName(String taskName) { this.taskName = taskName; }
+    public void setTaskTime(String taskTime) { this.taskTime = taskTime; }
+    public void setTaskStartDate(String taskStartDate) { this.taskStartDate = taskStartDate; }
+    public void setTaskEndDate(String taskEndDate) { this.taskEndDate = taskEndDate; }
+    /** Keeps the stored representation unchanged; state is a projection of progress. */
     public void setTaskProgress(String taskProgress) {
-        this.TaskProgress = new SimpleStringProperty(taskProgress);
+        TaskState mapped = stateForProgress(taskProgress);
+        this.taskProgress = taskProgress;
+        // Legacy malformed data stays readable, but cannot drive lifecycle operations.
+        this.state = mapped == null ? new PendingState() : mapped;
     }
 
-    public String getTaskColor() {
-        return TaskColor.get();
+    public String getStatusName() {
+        requireValidProgress();
+        return state.getStatusName();
     }
 
-    public void setTaskColor(String taskColor) {
-        TaskColor = new SimpleStringProperty(taskColor);
+    public void next() {
+        requireValidProgress();
+        state.next(this);
     }
 
-    public String getTaskDependency() {
-        return TaskDependency.get();
+    /** Cancelling means resetting unfinished work, not deleting or persisting a task. */
+    public void cancel() {
+        requireValidProgress();
+        state.cancel(this);
     }
 
-    public void setTaskDependency(String taskDependency) {
-        TaskDependency = new SimpleStringProperty(taskDependency);
+    /** Used by the current ConcreteState to change state and progress together. */
+    public void transitionTo(TaskState current, TaskState next, String progress) {
+        Objects.requireNonNull(next, "Next state cannot be null");
+        if (current != state) {
+            throw new IllegalStateException("Only the current state can transition this task");
+        }
+        TaskState mapped = stateForProgress(progress);
+        if (mapped == null || mapped.getClass() != next.getClass()) {
+            throw new IllegalArgumentException("State must agree with task progress");
+        }
+        this.taskProgress = progress;
+        this.state = next;
     }
 
-    public String getTaskAssinged() {
-        return TaskAssinged.get();
+    private void requireValidProgress() {
+        if (stateForProgress(taskProgress) == null) {
+            throw new IllegalStateException("Task progress is not a percentage between 0 and 100");
+        }
     }
 
-    public void setTaskAssinged(String taskAssinged) {
-        TaskAssinged = new SimpleStringProperty(taskAssinged);
+    private static TaskState stateForProgress(String progress) {
+        // Uninitialised POJOs and empty legacy values represent work not yet started.
+        if (progress == null || progress.isBlank()) {
+            return new PendingState();
+        }
+        String value = progress.trim();
+        if (value.endsWith("%")) {
+            value = value.substring(0, value.length() - 1).trim();
+        }
+        if (!value.matches("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)")) {
+            return null;
+        }
+        BigDecimal number = new BigDecimal(value);
+        if (number.signum() < 0 || number.compareTo(BigDecimal.valueOf(100)) > 0) {
+            return null;
+        }
+        if (number.signum() == 0) {
+            return new PendingState();
+        }
+        return number.compareTo(BigDecimal.valueOf(100)) == 0
+                ? new CompletedState() : new InProgressState();
+    }
+    public void setTaskColor(String taskColor) { this.taskColor = taskColor; }
+    public void setTaskDependency(String taskDependency) { this.taskDependency = taskDependency; }
+    public void setTaskAssigned(String taskAssigned) { this.taskAssigned = taskAssigned; }
+    public void setTaskAssinged(String taskAssinged) { this.taskAssigned = taskAssinged; }
+
+
+    public static class Builder {
+        private String taskName;
+        private String taskTime = "0";
+        private String taskStartDate = "";
+        private String taskEndDate = "";
+        private String taskProgress = "0";
+        private String taskColor = "#000000";
+        private String taskDependency = "";
+        private String taskAssigned = "";
+
+        public Builder(String taskName) {
+            this.taskName = taskName;
+        }
+
+        public Builder taskTime(String taskTime) {
+            this.taskTime = taskTime;
+            return this;
+        }
+
+        public Builder taskStartDate(String taskStartDate) {
+            this.taskStartDate = taskStartDate;
+            return this;
+        }
+
+        public Builder taskEndDate(String taskEndDate) {
+            this.taskEndDate = taskEndDate;
+            return this;
+        }
+
+        public Builder taskProgress(String taskProgress) {
+            this.taskProgress = taskProgress;
+            return this;
+        }
+
+        public Builder taskColor(String taskColor) {
+            this.taskColor = taskColor;
+            return this;
+        }
+
+        public Builder taskDependency(String taskDependency) {
+            this.taskDependency = taskDependency;
+            return this;
+        }
+
+        public Builder taskAssigned(String taskAssigned) {
+            this.taskAssigned = taskAssigned;
+            return this;
+        }
+
+        public Task build() {
+            if (taskName == null || taskName.trim().isEmpty()) {
+                throw new IllegalArgumentException("Task name cannot be empty.");
+            }
+            return new Task(this);
+        }
     }
 }

@@ -1,136 +1,124 @@
-# Gestion des projets : JavaFX
+# JavaFX Project Management System — Refactored
 
-## Demonstaration
+A desktop Project Management System built with **Java 17**, **JavaFX 17**, **JFoenix 9**, and **MySQL (JDBC)**, refactored for the **Software Engineering** course at **UM6P – College of Computing** (Prof. Fahd Kalloubi).
 
+- **Team:** Aymane Raiss & Amine Chrif
+- **Baseline:** Forked from `no-aya/javafx-project-managment` (commit `dd34fd7`)
 
-https://user-images.githubusercontent.com/106016869/210134471-dc5713fb-af46-4f13-9114-a0444be918b8.mp4
+---
 
+## 1. Overview
 
+The application supports two user roles (**Admin** and **Employee**) to manage:
+- **Projects** (creation, timeline, client assignment, Gantt visualization)
+- **Tasks** (creation, inline progress editing and deletion in the JavaFX workflows)
+- **Clients** and **Employees**
 
-## Diagramme de cas d'utilisation de l'application de gestion de projet
-![Screenshot](Documentation/UseCase.jpeg)
+Task assignment is implemented and tested at the service/repository level; no JavaFX caller is currently verified. State lifecycle transitions exist in the domain model and do not imply automatic persistence or complete UI integration.
 
-### Description du diagramme de cas d'utilisation
-Le diagramme de cas d'utilisation décrit les fonctionnalités de l'application de gestion de projet. Il est composé de 2 acteurs : l'administrateur et l'employé.
-#### Acteurs
-* Administrateur
-* Employé
-#### Cas d'utilisation
-* Ajouter un utilisateur
-* Supprimer un utilisateur
-* Modifier un utilisateur
-* Consulter un utilisateur
-* Ajouter un projet
-* Supprimer un projet
-* Modifier un projet
-* Consulter un projet
-* Ajouter une tâche
-* Supprimer une tâche
-* Modifier une tâche
-* Consulter une tâche
-* Modifier ses informations personnelles
-* s'authentifier
-* se déconnecter
+The refactoring focused on eliminating legacy technical debt (raw JDBC inside controllers, 8-parameter telescoping constructor, JavaFX property coupling in domain entities, missing test suite) by introducing **Maven**, **Repository abstractions (DIP)**, **seven Gang of Four (GoF) design patterns**, and **automated JUnit 5 + Mockito tests**.
 
-## Diagramme de classes de l'application de gestion de projet
-![Screenshot](Documentation/epmtdb%20(1).svg)
+---
 
-### Définition des classes
-Classes principales :
-- `Project_info` : représente un projet
-- `Project_task` : représente une tâche qui dépend d'un projet et attribuée à un employé
-- `Employee` : représente un employé
-- `Client` : représente un client
+## 2. Requirements
 
-Classes secondaires :
-- `Admin` : représente un administrateur
-- `Employee_auth` : représente un utilisateur de l'application
-- `Admin_auth` : représente un administrateur de l'application
+- **JDK 17** (tested with Oracle JDK 17 on macOS / Linux)
+- **Maven 3.8+** (or IntelliJ IDEA bundled Maven)
+- **MySQL 8.x** (optional for running unit tests; required for running the desktop app or opt-in MySQL integration tests)
 
-### Définition des relations
-- `Project_info` : 1 - N - `Project_task`
-- `Project_task` : 1 - N - `Employee`
-- `Client` : 1 - N - `Project_info`
-- `Employee` : 1 - N - `Project_task`
-- `Admin` : 1 - N - `Admin_auth`
+Dependencies managed via `pom.xml`:
+- OpenJFX `17.0.10` (`javafx-controls`, `javafx-fxml`)
+- JFoenix `9.0.10`
+- MySQL Connector/J `8.0.33`
+- JUnit Jupiter `5.10.2`
+- Mockito JUnit Jupiter `5.23.0`
 
-- `Employee` : 1 - 1 - `Employee_auth` 
-- `Admin` : 1 - 1 - `Admin_auth`
-  _(la séparation entre les deux classes est faite pour éviter de stocker le mot de passe en clair dans la base de données. On pourra le crypter par la suite.)_
+---
 
-### Définition des attributs
-`Project_info` : `id`, `project_name`, `start_date`, `end_date`, `estimated_time`, `client_id`
-- `id` : identifiant unique du projet
-- `project_name` : nom du projet
-- `start_date` : date de début du projet
-- `end_date` : date de fin du projet 
-- `estimated_time` : temps estimé pour le projet (en jours)
-- `client_id` : identifiant du client qui a commandé le projet
+## 3. Database & Launch Configuration
 
-`Project_task` : `id`,`task_name`,`task_time`, `task_start_date`,`task_end_date`, `progress`, `color`, `progress`, `dependancy`, `assigned`
-- `id` : identifiant unique de la tâche
-- `task_name` : nom de la tâche
-- `task_time` : temps estimé pour la tâche (en jours)
-- `task_start_date` : date de début de la tâche
-- `task_end_date` : date de fin de la tâche
-- `progress` : pourcentage de progression de la tâche
-- `color` : couleur de la tâche (pour représenter le pourcentage de progression dans le diagramme de Gantt)
-- `dependancy` : identifiant de la tâche dont dépend la tâche
-- `assigned` : identifiant de l'employé qui est attribué à la tâche
+### Externalized MySQL Configuration (`SingletonConnexionDB`)
+Database connection parameters are externalized via environment variables (no hardcoded credentials required):
 
-`Employee` : `id`, `name`, `designation`, `department`, `contact`, `email`, `gender`
-- `id` : identifiant unique de l'employé
-- `name` : nom de l'employé
-- `designation` : poste occupé par l'employé
-- `department` : département de l'employé
-- `contact` : numéro de téléphone de l'employé
-- `email` : adresse mail de l'employé
-- `gender` : sexe de l'employé (Male, Female)
+| Environment Variable | Default (local dev) | Description |
+| :--- | :--- | :--- |
+| `EPMT_MYSQL_URL` | `jdbc:mysql://localhost:3306/epmtdb?connectTimeout=3000&socketTimeout=5000` | JDBC connection URL |
+| `EPMT_MYSQL_USER` | `root` | MySQL username |
+| `EPMT_MYSQL_PASSWORD` | `""` (empty) | MySQL password |
 
-`Client` : `id`, `name`, `contact_person`, `phone`, `address`
-- `id` : identifiant unique du client
-- `name` : nom du client (ou raison sociale)
-- `contact_person` : nom de la personne de contact
-- `phone` : numéro de téléphone du client
-- `address` : adresse du client
+1. Create a MySQL database named `epmtdb` and import the schema (`PROJECT_INFO`, `PROJECT_TASK`, `CLIENT`, `EMPLOYEE`, `ADMIN`, `ADMIN_AUTH`, `EMPLOYEE_AUTH`).
+2. Export your local values before launching:
+   ```bash
+   export EPMT_MYSQL_URL="jdbc:mysql://localhost:3306/epmtdb?connectTimeout=3000&socketTimeout=5000"
+   export EPMT_MYSQL_USER="your_user"
+   export EPMT_MYSQL_PASSWORD="your_password"
+   ```
+   If the database is unreachable, `SingletonConnexionDB` fails safely with a generic `IllegalStateException` without exposing credentials or connection strings.
 
-## Diagramme de séquence de l'application de gestion de projet
+### Optional local MySQL with Docker Compose
 
-### Définition des séquences
-- `Login` : permet à un utilisateur de se connecter à l'application
-- `Logout` : permet à un utilisateur de se déconnecter de l'application
-- `Add project` : permet à un administrateur d'ajouter un projet
-- `Add task` : permet à un administrateur d'ajouter une tâche
-- `Add employee` : permet à un administrateur d'ajouter un employé
-- `Add client` : permet à un administrateur d'ajouter un client
-- `Delete project` : permet à un administrateur de supprimer un projet
-- `Delete task` : permet à un administrateur de supprimer une tâche
-- `Delete employee` : permet à un administrateur de supprimer un employé
-- `Delete client` : permet à un administrateur de supprimer un client
-- `Update project` : permet à un administrateur de modifier un projet
-- `Update task` : permet à un administrateur de modifier une tâche
-- `Update employee` : permet à un administrateur de modifier un employé
-- `Update client` : permet à un administrateur de modifier un client
-- `View project` : permet à un administrateur de visualiser un projet
-- `View task` : permet à un administrateur de visualiser une tâche
-- `View employee` : permet à un administrateur de visualiser un employé
-- `View client` : permet à un administrateur de visualiser un client
-- `View all projects` : permet à un administrateur de visualiser tous les projets
-- `View all tasks` : permet à un administrateur de visualiser toutes les tâches
-- `View all employees` : permet à un administrateur de visualiser tous les employés
-- `View all clients` : permet à un administrateur de visualiser tous les clients
+Keep JavaFX on the host and run the database with the pinned MySQL 8.4 LTS image. Copy `.env.example` to `.env`, replace both password placeholders, then run `docker compose config --quiet` and `docker compose up -d --wait --wait-timeout 240`. Export the same application credentials as `EPMT_MYSQL_USER` / `EPMT_MYSQL_PASSWORD`, and set `EPMT_MYSQL_URL` to `jdbc:mysql://localhost:3307/epmtdb?connectTimeout=3000&socketTimeout=5000` (adjust the host port if changed).
 
-## Méthode de développement : Kanban
-![Screenshot](Documentation/kanban.png)
-### Définition des colonnes
-- `To do` : tâches à faire
-- `In progress` : tâches en cours
-- `Done` : tâches terminées
-- `Review` : tâches à vérifier
-### Choix de la méthode
-La méthode Kanban a été choisie pour le développement de l'application, car elle permet de visualiser les tâches à faire, en cours et terminées. Elle permet également de suivre l'avancement du projet et de s'organiser. Elle est donc adaptée à notre projet.
-Cette méthode a été très optimale pour 3 raisons principales :
-- Taille du projet : le projet est assez petit et ne comporte pas beaucoup de tâches.
-- Equipe de travail : le projet est développé par deux personnes.
-- Durée du projet : le projet est développé en 2 semaines.
+The SQL dump imports only on first initialization of the persistent volume. Its legacy login credentials are local demonstration data. See [Docker setup, persistence and integration tests](docs/docker.md) for full instructions; Compose does not export `.env` values into the host Java process.
 
+### Running the Application (Java 17 + JavaFX + JFoenix)
+Because JFoenix 9 uses reflection on JavaFX skins under Java 17, compile with Maven and launch with `--add-opens=java.base/java.lang.reflect=ALL-UNNAMED`:
+
+```bash
+mvn clean compile
+```
+Then run `App.Main` with Java 17 and `--add-opens=java.base/java.lang.reflect=ALL-UNNAMED` (for example from IntelliJ IDEA's Run configuration using the Maven module classpath).
+
+---
+
+## 4. Running the Test Suite & CI
+
+### Local Maven Tests
+Run the full unit, Mockito, and JavaFX controller test suite (without requiring a local MySQL server):
+
+```bash
+mvn -Dprism.order=sw -Depmt.mysql.integration=false clean test
+```
+
+Run Amine's focused pattern tests:
+
+```bash
+mvn test -Dtest=TaskBuilderTest,TaskLeafMetricsTest,ProjectCompositeTest,ProjectSubjectTest,ProjectDetailObserverUiTest,FacadeGanttDataAdapterTest
+```
+
+### Continuous Integration (GitHub Actions)
+Every push and pull request targeting `develop` automatically runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `ubuntu-24.04` with **Temurin JDK 17**, **Xvfb** (virtual display for JavaFX UI tests), `-Dprism.order=sw -Depmt.mysql.integration=false clean test`, and uploads `maven-test.log` + `target/surefire-reports/` as workflow artifacts.
+
+A separate `mysql-integration` job uses Docker Compose, temporary masked credentials and a fresh MySQL database to execute the 19 opt-in cases. It verifies health/schema initialization, rejects skipped or missing cases, uploads `mysql-integration-results`, and cleans up only its own Compose project. See [Docker integration CI](docs/docker.md#separate-mysql-integration-ci-job). Report its results separately from the default suite.
+
+> **Note on opt-in MySQL integration tests:** `MySqlProjectCreationIntegrationTest`, `MySqlTaskAssignmentIntegrationTest`, and `MySqlTaskStateIntegrationTest` are explicitly skipped when `-Depmt.mysql.integration=false` (default when no local test DB is configured).
+
+---
+
+## 5. Architecture & Seven GoF Design Patterns
+
+Read the [architecture guide](docs/architecture/README.md) for C4 views, 4+1 scenarios, quality evidence and ADRs, including the distinction between locally validated Docker tests and pending hosted integration CI.
+
+Diagrams are maintained in [`docs/diagrams/`](docs/diagrams/):
+- [Layered Architecture Diagram](docs/diagrams/architecture.md)
+- [GoF Design Patterns Class Diagram](docs/diagrams/gof-patterns.md)
+- [Task Update & Observer Notification Sequence Diagram](docs/diagrams/task-observer-sequence.md)
+
+| Category | Pattern | Participant Files | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Creational** | **Singleton** | `src/App/dao/SingletonConnexionDB.java` | Single synchronized access point to database connections. |
+| **Creational** | **Builder** | `src/App/dao/entities/Task.java` (`Task.Builder`) | Replaces the legacy 8-`String` telescoping constructor with fluent, validated construction. |
+| **Structural** | **Composite** | `src/App/models/composite/ProjectItem.java`, `src/App/dao/entities/Task.java`, `src/App/dao/entities/Project.java` | Uniform recursive duration (sum) and progress (average) across projects, sub-projects, and tasks. |
+| **Structural** | **Facade** | `src/App/services/ProjectManagementFacade.java` | Unified entry point for multi-repository dashboard loading, atomic project+task creation, and task assignment. |
+| **Structural** | **Adapter** | `src/App/patterns/adapter/GanttChartDataSource.java`, `FacadeGanttDataAdapter.java`, `ProjectDetailController.java` | Object Adapter converting `ProjectManagementFacade.GanttData` (`LocalDate` + raw colors) into the `GanttChartDataSource` target interface expected by the JavaFX Gantt chart. |
+| **Behavioral** | **Observer** | `src/App/patterns/observer/Observer.java`, `Subject.java`, `ProjectSubject.java`, `src/App/presentation/controllers/ProjectDetailController.java` | Decoupled event notifications (`TASK_ADDED`, `TASK_UPDATED`, `TASK_DELETED`, `TASK_ASSIGNED`) with fault isolation, FX-thread UI refresh, and view lifecycle cleanup. |
+| **Behavioral** | **State** | `src/App/patterns/state/TaskState.java`, `PendingState.java`, `InProgressState.java`, `CompletedState.java`, `src/App/dao/entities/Task.java` | Replaces string-based status branching with explicit lifecycle state transitions (`next()`, `cancel()`). |
+
+---
+
+## 6. Known Limitations & Remaining Technical Debt
+
+To keep documentation accurate to the actual codebase:
+- **Remaining direct JDBC calls:** `ProjectDetailController`, `AddtaskController`, `AllClientController`, `AllEmployeeController`, `AddClientController`, `AddEmployeeController`, `ProjectSummaryController`, and `LoginController` (via `AuthenticationRepository`) now use parameterized repositories/Facade. Only a few secondary screens (`AdminProfile`, `EmployeeProfile`, `GanttChart`, and `IntroPageAdmin.getAdminName` / `IntroPageEmployee.getEmployeeName`) still execute direct JDBC queries.
+- **Desktop architecture (no REST API):** This is a local JavaFX + JDBC desktop monolith; a web REST API was intentionally not introduced.
+- **Gantt chart rendering:** Data conversion (`LocalDate`, hex color formatting, `XYChart.Series` creation) is now encapsulated behind the `GanttChartDataSource` Object Adapter; axis styling and scene creation remain in `ProjectDetailController.showGanttChart()`.

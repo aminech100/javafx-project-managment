@@ -1,0 +1,34 @@
+# Architecture drivers, quality attributes and evidence
+
+## Four drivers from the lecture
+
+| Driver | Concrete influence here |
+| --- | --- |
+| Quality attributes | Maintainable separation, isolated regression testing, safe persistence failures and reproducible MySQL setup drive interfaces, the Facade, Observer handling and Compose. |
+| Constraints | Java 17/JavaFX/JFoenix, Maven/JDBC/MySQL, the existing schema and the 6 December 2026 university deadline constrain changes. No approved password/schema migration or HTTP boundary is introduced. |
+| Organization | Two students work with exclusive ownership, isolated Git worktrees and independent staged-diff review. Package boundaries and small logical commits support this collaboration; they do not imply separate service teams. |
+| Existing assets | FXML screens, [schema/demo dump](../../epmtdb.sql), repository interfaces, seven GoF patterns and the existing JUnit/Mockito suites are retained rather than rewritten. |
+
+## Attribute scenarios
+
+Expected responses below are design goals or existing behaviors, not invented service-level measurements.
+
+| Attribute | Stimulus/scenario | Expected response | Verification method | Existing evidence | Limitation/missing evidence |
+| --- | --- | --- | --- | --- | --- |
+| Maintainability | Change task persistence or add another view | UI/application callers use contracts; localize SQL changes | Source dependency inspection and design metrics | [Repository contracts](../../src/App/dao/repositories); [metrics record](../evidence/amine/am4-metrics-solid.md); JDBC token counts below | Default wiring and secondary screens retain concrete/JDBC dependencies; controller complexity has not uniformly decreased |
+| Testability | Exercise orchestration without MySQL | Fakes/stubs supply data; mocks check meaningful calls | JUnit/Mockito plus real FXML tests | [Facade read](../../src/test/java/App/services/ProjectManagementFacadeMockitoReadTest.java) and [write tests](../../src/test/java/App/services/ProjectManagementFacadeMockitoWriteTest.java); default suite 388 reported, 369 passed, 19 skipped | Mocked JDBC does not prove real authentication; no coverage percentage measured here |
+| Reliability | A batch insert fails or a subscriber throws | Roll back incomplete batches; isolate notification failures after persistence | Real MySQL transaction cases and Observer regression tests | [Creation integration cases](../../src/test/java/App/dao/repositories/mysql/MySqlProjectCreationIntegrationTest.java); [Observer TDD record](../evidence/amine/am1-tdd.md); 19 local MySQL cases passed | No durable event delivery, availability target, crash-recovery study or concurrent uniqueness guarantee |
+| Security | Quotes/SQL-like credentials, missing role or unavailable DB | Bind values, select fixed role query, close resources and show safe errors | Authentication/connection/controller tests | [AuthenticationRepositoryTest](../../src/test/java/App/dao/auth/AuthenticationRepositoryTest.java), [SingletonConnexionDBTest](../../src/test/java/App/dao/SingletonConnexionDBTest.java), [LoginControllerTest](../../src/test/java/App/presentation/controllers/LoginControllerTest.java) | Legacy plaintext passwords/demo accounts and client-side role/DB access remain; no penetration-test or live GUI-login claim |
+| Reproducibility | Another developer/runner needs MySQL | Use the pinned image, schema mount, external configuration and query readiness | Compose validation, real JDBC tests, container recreation | [Compose](../../compose.yaml), [Docker guide](../docker.md); D-1 initialization/health/persistence verified; D-2 local 19/19 | D-2 hosted CI job has not run; existing volumes do not reinitialize or change passwords automatically |
+| Usability | Invalid form data or failed save | Keep usable form/error feedback; preserve navigation and task display | FXML/controller scenarios | [ProjectScreensTest](../../src/test/java/App/presentation/controllers/ProjectScreensTest.java), [EmployeeScreensTest](../../src/test/java/App/presentation/controllers/EmployeeScreensTest.java), [Observer UI tests](../../src/test/java/App/presentation/controllers/ProjectDetailObserverUiTest.java) | No user study, accessibility audit or measured usability score; live Docker GUI login untested |
+| Performance | A slow query or many task events arrive | Keep interactions responsive; avoid unnecessary refresh where guarded | Inspect synchronous call paths; profiling/load tests would be needed | [ProjectDetailController](../../src/App/presentation/controllers/ProjectDetailController.java) filters supported scoped events and avoids self-refresh | **Unmeasured** latency, throughput, memory and scalability. Synchronous JDBC/refresh can block the FX thread; no claimed speedup |
+
+## Evidence provenance and count boundaries
+
+- **Hosted default CI:** [develop run 47536983095](https://github.com/aminech100/javafx-project-managment/actions/runs/47536983095), source `4a6d868`, completed successfully: **388 cases, 369 passed, 0 failures, 0 errors, 19 skipped**. It predates the Docker-backed integration job.
+- **Local D-1/D-2:** previously verified with Java 17 and Docker MySQL using the three existing [integration classes](../../src/test/java/App/dao/repositories/mysql): **19 passed, 0 failures/errors/skips** in each validation. D-1 additionally verified health, schema, unchanged seed row counts and volume reuse. D-2 executed the new job's Bash commands locally and checked report-count rejection. Local raw logs are not versioned evidence artifacts in this repository.
+- **Local default regression:** D-2 also recorded **388 reported, 369 passed, 19 skipped**, with zero failures/errors. These are prior validation results, not tests rerun during this documentation-only task.
+- The 19 integration cases are the same cases skipped by the default suite. Report these executions separately; do not sum them into a new unique-test count. The [workflow](../../.github/workflows/ci.yml) is configuration evidence for the new job, **not proof it passed on GitHub**.
+- Historical [Observer](../evidence/amine/am1-tdd.md), [UI](../evidence/amine/am2-observer-ui.md) and [Adapter](../evidence/amine/am5-adapter.md) records describe their own checkpoints; their focused counts are not additional current tests.
+
+For maintainability, the existing metric definition was spot-checked against legacy `dd34fd7` and current Java sources: count whole-token occurrences of `createStatement`, `prepareStatement`, `executeQuery`, `executeUpdate`, `DriverManager`, `ResultSet` in each entire source file, including imports. [ProjectDetailController](../../src/App/presentation/controllers/ProjectDetailController.java): **24 → 0**; [IntroPageAdmin](../../src/App/IntroPageAdmin.java): **13 → 4**. These are JDBC token counts, not query counts, CBO, runtime performance or proof of complete decoupling. The surviving dashboard name query explains the second result.

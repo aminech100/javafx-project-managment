@@ -2,15 +2,18 @@ package App.presentation.controllers;
 
 import java.io.IOException;
 import java.net.URL;
-import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.ResourceBundle;
-import App.dao.*;
+import App.dao.SingletonConnexionDB;
+import App.dao.auth.AuthenticationRepository;
+import App.dao.auth.AuthenticationRepository.Role;
 import App.IntroPageEmployee;
 import App.IntroPageAdmin;
-import com.jfoenix.controls.*;
+import com.jfoenix.controls.JFXPasswordField;
+import com.jfoenix.controls.JFXRadioButton;
+import com.jfoenix.controls.JFXTextField;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -22,8 +25,15 @@ import javafx.scene.control.Label;
 import javafx.stage.Stage;
 
 public class LoginController implements Initializable {
-    Stage stage;
-    Parent root;
+    private final AuthenticationRepository authentication;
+
+    public LoginController() {
+        this(new AuthenticationRepository(SingletonConnexionDB.getInstance()::getConnection));
+    }
+
+    LoginController(AuthenticationRepository authentication) {
+        this.authentication = Objects.requireNonNull(authentication);
+    }
 
     @FXML
     private Button loginbutton;
@@ -54,106 +64,73 @@ public class LoginController implements Initializable {
     }
 
     @FXML
-    private void Login(ActionEvent actionEvent) throws IOException {
-
-        if(!employeeToggle.isSelected() && !adminToggle.isSelected()){
+    private void Login(ActionEvent actionEvent) {
+        isConnected.setText("");
+        if (employeeToggle.isSelected() == adminToggle.isSelected()) {
             isConnected.setText("Êtes-vous un responsable ou un employé?");
             return;
         }
-
-        FXMLLoader Loader = new FXMLLoader();
-
-        if(userRole.matches("ADMIN_AUTH")){
-            try {
-                SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-                Connection connection= singletonConnexionDB.getConnection();
-                Statement statement = connection.createStatement();
-                String sql = "SELECT * FROM ADMIN_AUTH WHERE username = '" + username.getText() + "' AND password = '" + password.getText() + "'";
-                ResultSet resultSet = statement.executeQuery(sql);
-
-                if (resultSet.next()) {
-                    Loader.setLocation(getClass().getResource("../views/intropageadmin.fxml"));
-                    int adminid = resultSet.getInt("id");
-                    try{
-                        Loader.load();
-                    } catch (Exception e){
-                        e.printStackTrace();
-                    }
-
-                    IntroPageAdmin introPageAdmin = Loader.getController();
-                    introPageAdmin.setAdminId(adminid);
-                    introPageAdmin.setUserRole(getUserRole());
-                    introPageAdmin.getAdminName(adminid);
-
-                    Parent p = Loader.getRoot();
-                    stage = (Stage) adminToggle.getScene().getWindow();
-                    Scene scene = new Scene(p);
-                    stage.setScene(scene);
-                    stage.centerOnScreen();
-                    stage.show();
-                } else {
-                    isConnected.setText("Nom d'utilisateur ou mot de passe incorrect ! Réessayez");
-                }
-                statement.close();
-                connection.close();
-            } catch (SQLException e) {
-                e.printStackTrace();
-            }
-
-        } else {
-            try {
-                SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-                Connection connection = singletonConnexionDB.getConnection();
-                Statement statement = connection.createStatement();
-                String sql = "SELECT * FROM EMPLOYEE_AUTH WHERE username = '" + username.getText() + "' AND password = '" + password.getText() + "'";
-                ResultSet resultSet = statement.executeQuery(sql);
-                if (resultSet.next()) {
-                    int empid = resultSet.getInt("id");
-                    Loader.setLocation(getClass().getResource("../views/intropageemployee.fxml"));
-                    try{
-                        Loader.load();
-                    } catch (Exception e){
-                        e.printStackTrace();
-                    }
-
-                    IntroPageEmployee introPageEmp = Loader.getController();
-                    introPageEmp.setEmployeeId(empid);
-                    introPageEmp.setUserRole(getUserRole());
-                    introPageEmp.getEmployeeName(empid);
-                    introPageEmp.getProjectTableData();
-
-                    Parent p = Loader.getRoot();
-                    stage = (Stage) employeeToggle.getScene().getWindow();
-                    Scene scene = new Scene(p);
-                    stage.setScene(scene);
-                    stage.centerOnScreen();
-                    stage.show();
-                } else {
-                    isConnected.setText("Nom d'utilisateur ou mot de passe incorrect ! Réessayez");
-                }
-                statement.close();
-                connection.close();
-            } catch (SQLException e) {
-                e.printStackTrace();
-            }
+        if (username.getText() == null || username.getText().isBlank()
+                || password.getText() == null || password.getText().isBlank()) {
+            isConnected.setText("Veuillez saisir votre nom d'utilisateur et votre mot de passe.");
+            return;
         }
+        Role role = adminToggle.isSelected() ? Role.ADMIN_AUTH : Role.EMPLOYEE_AUTH;
+        userRole = role.name();
+        OptionalInt id;
+        try {
+            id = authentication.authenticate(role, username.getText(), password.getText());
+        } catch (SQLException | IllegalStateException e) {
+            isConnected.setText("Connexion à la base de données impossible. Réessayez plus tard.");
+            return;
+        }
+        if (id.isEmpty()) {
+            isConnected.setText("Nom d'utilisateur ou mot de passe incorrect ! Réessayez");
+            return;
+        }
+        try {
+            openDashboard(role, id.getAsInt());
+        } catch (IOException | RuntimeException e) {
+            isConnected.setText("Impossible d'ouvrir votre espace. Réessayez plus tard.");
+        }
+    }
 
+    private void openDashboard(Role role, int id) throws IOException {
+        String view = role == Role.ADMIN_AUTH ? "intropageadmin.fxml" : "intropageemployee.fxml";
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("../views/" + view));
+        Parent root = loader.load();
+        if (role == Role.ADMIN_AUTH) {
+            IntroPageAdmin admin = loader.getController();
+            admin.setAdminId(id);
+            admin.setUserRole(userRole);
+            admin.getAdminName(id);
+        } else {
+            IntroPageEmployee employee = loader.getController();
+            employee.setEmployeeId(id);
+            employee.setUserRole(userRole);
+            employee.getEmployeeName(id);
+            employee.getProjectTableData();
+            setEmployeeId(id);
+        }
+        Stage stage = (Stage) adminToggle.getScene().getWindow();
+        stage.setScene(new Scene(root));
+        stage.centerOnScreen();
+        stage.show();
     }
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
-
     }
 
     public void adminToggleOnAction(ActionEvent event) {
-        if(adminToggle.isSelected()){
+        if (adminToggle.isSelected()) {
             employeeToggle.setSelected(false);
             userRole = "ADMIN_AUTH";
         }
     }
 
     public void employeeToggleOnAction(ActionEvent event) {
-        if(employeeToggle.isSelected()){
+        if (employeeToggle.isSelected()) {
             adminToggle.setSelected(false);
             userRole = "EMPLOYEE_AUTH";
         }

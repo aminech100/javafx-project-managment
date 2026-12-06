@@ -45,7 +45,7 @@
       <JFXTextField fx:id="TaskProjectID" editable="false" layoutX="442.0" layoutY="53.0" prefHeight="37.0" prefWidth="172.0" />
       <Label alignment="CENTER" layoutX="348.0" layoutY="57.0" prefHeight="29.0" prefWidth="37.0" text="ID" />
       <JFXTextField fx:id="Task_name" layoutX="121.0" layoutY="208.0" prefHeight="25.0" prefWidth="171.0" />
-      <Label fx:id="invalid_date_label" alignment="CENTER" layoutX="130.0" layoutY="480.0" prefHeight="16.0" prefWidth="392.0" textFill="#790000" visible="false">
+      <Label fx:id="invalid_date_label" alignment="CENTER" layoutX="130.0" layoutY="376.0" prefHeight="16.0" prefWidth="392.0" textFill="#790000" visible="false">
          <font>
             <Font size="12.0" />
          </font>

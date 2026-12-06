@@ -1,7 +1,8 @@
 package App.presentation.controllers;
 
-import App.dao.*;
 import App.IntroPageAdmin;
+import App.dao.entities.Client;
+import App.dao.repositories.ClientRepository;
 import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXTextField;
 import javafx.event.ActionEvent;
@@ -10,12 +11,11 @@ import javafx.fxml.Initializable;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.net.URL;
-import java.sql.*;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 public class AddClientController implements Initializable {
@@ -53,6 +53,22 @@ public class AddClientController implements Initializable {
     public JFXTextField contactPersonField;
     public Label confirmationMsg;
 
+    private ClientRepository clientRepository;
+
+    public void setClientRepository(ClientRepository repository) {
+        this.clientRepository = Objects.requireNonNull(repository);
+    }
+
+    public void refreshClientIdPreview() {
+        try {
+            clientIdField.setText(String.valueOf(clientRepository.suggestNextId()));
+            clientIdField.setPromptText("");
+        } catch (IllegalStateException e) {
+            clientIdField.clear();
+            clientIdField.setPromptText("Identifiant estimé indisponible");
+        }
+    }
+
     public void homeBackBtnAction(ActionEvent event) {
         if(event.getSource() == homeBackBtn) {
             FXMLLoader Loader = new FXMLLoader();
@@ -61,8 +77,9 @@ public class AddClientController implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             IntroPageAdmin introPageAdmin = Loader.getController();
@@ -89,16 +106,19 @@ public class AddClientController implements Initializable {
 
             try {
                 Loader.load();
-            } catch (Exception e) {
+            } catch (IOException | IllegalStateException e) {
                 e.printStackTrace();
+                return;
             }
 
             AllClientController allClientController = Loader.getController();
             allClientController.setUserRole(getUserRole());
             allClientController.setAdminId(getAdminId());
+            allClientController.setClientRepository(clientRepository);
+            allClientController.refreshClients();
 
             Parent p = Loader.getRoot();
-            stage = (Stage) AddClientBtn.getScene().getWindow();
+            stage = (Stage) viewAllClient.getScene().getWindow();
             Scene scene = new Scene(p);
             stage.setScene(scene);
             stage.show();
@@ -107,70 +127,48 @@ public class AddClientController implements Initializable {
     }
 
     public void addNewClientAction(ActionEvent event) {
-        if(event.getSource() == addNewClientBtn){
-            int clientId = Integer.parseInt(clientIdField.getText());
-            String clientName = clientNameField.getText();
-            String contactPerson = contactPersonField.getText();
-            String phone = phoneField.getText();
-            String address = addressField.getText();
-
-            if(clientName.trim().isEmpty() || contactPerson.trim().isEmpty() || phone.trim().isEmpty() || address.trim().isEmpty()){
-                confirmationMsg.setText("Veuillez remplir le formulaire correctement.");
-                return;
-            }
-
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-            Connection connection = singletonConnexionDB.getConnection();
-            PreparedStatement ps = null;
-
-            try {
-                String sql = "INSERT INTO CLIENT(name, contact_person, phone, address) values (?,?,?,?)";
-                ps = connection.prepareStatement(sql);
-                ps.setString(1, clientName);
-                ps.setString(2, contactPerson);
-                ps.setString(3, phone);
-                ps.setString(4, address);
-                ps.executeUpdate();
-
-                ps.close();
-
-                confirmationMsg.setStyle("-fx-text-fill: #24bb71");
-                confirmationMsg.setText("Le client "+ clientName + " est ajouté avec succès.");
-
-            } catch (SQLException e) {
-                e.printStackTrace();
-                confirmationMsg.setText(e.getMessage());
-            }
-
+        if (event.getSource() != addNewClientBtn) {
+            return;
         }
+
+        String clientName = clientNameField.getText();
+        String contactPerson = contactPersonField.getText();
+        String phone = phoneField.getText();
+        String address = addressField.getText();
+
+        if (clientName == null || clientName.trim().isEmpty()
+                || contactPerson == null || contactPerson.trim().isEmpty()
+                || phone == null || phone.trim().isEmpty()
+                || address == null || address.trim().isEmpty()) {
+
+            confirmationMsg.setStyle("");
+            confirmationMsg.setText(
+                    "Veuillez remplir le formulaire correctement."
+            );
+            return;
+        }
+
+        Client client = new Client(
+                "", clientName, contactPerson, phone, address
+        );
+
+        try {
+            clientRepository.add(client);
+        } catch (IllegalStateException e) {
+            confirmationMsg.setStyle("");
+            confirmationMsg.setText("Impossible d'ajouter le client.");
+            return;
+        }
+
+        confirmationMsg.setStyle("-fx-text-fill: #24bb71");
+        confirmationMsg.setText(
+                "Le client " + clientName + " est ajouté avec succès."
+        );
+        refreshClientIdPreview();
     }
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        int id = 0;
-
-
-
-        try {
-            SingletonConnexionDB singletonConnexionDB = new SingletonConnexionDB();
-            Connection connection = singletonConnexionDB.getConnection();
-
-            Statement statement = connection.createStatement();
-            String sql = "SELECT MAX(id) as id FROM CLIENT";
-            ResultSet rs = statement.executeQuery(sql);
-
-            while (rs.next()) {
-                id = (int) rs.getInt("id");
-            }
-
-            statement.close();
-            connection.close();
-            id += 1;
-            clientIdField.setText(String.valueOf(id));
-            clientIdField.setEditable(false);
-        }
-        catch (Exception e){
-            e.printStackTrace();
-        }
+        clientIdField.setEditable(false);
     }
 }
