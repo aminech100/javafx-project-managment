@@ -1,0 +1,36 @@
+name: epmt-local
+
+services:
+  epmt-mysql:
+    image: mysql:8.4.13.1
+    # The legacy dump uses lowercase tables; some Java queries use uppercase names.
+    command: ["--lower-case-table-names=1"]
+    environment:
+      MYSQL_DATABASE: epmtdb
+      MYSQL_USER: ${EPMT_MYSQL_USER:?Set EPMT_MYSQL_USER to a non-root application user}
+      MYSQL_PASSWORD: ${EPMT_MYSQL_PASSWORD:?Set EPMT_MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${EPMT_MYSQL_ROOT_PASSWORD:?Set EPMT_MYSQL_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:${EPMT_MYSQL_PORT:-3307}:3306"
+    volumes:
+      - epmt-mysql-data:/var/lib/mysql
+      - type: bind
+        source: ./epmtdb.sql
+        target: /docker-entrypoint-initdb.d/01-epmtdb.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$${MYSQL_PASSWORD}" mysql --protocol=TCP --host=127.0.0.1
+          --user="$${MYSQL_USER}" --database="$${MYSQL_DATABASE}"
+          --execute="SELECT 1" --silent >/dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      start_period: 45s
+      retries: 15
+
+volumes:
+  epmt-mysql-data:
