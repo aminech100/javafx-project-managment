@@ -2,6 +2,8 @@
 
 This diagram reflects the **actual** dependencies in the refactored codebase, including both the clean layered path (Controllers -> Facade -> Repository Interfaces -> MySQL Repositories) and the remaining legacy direct-JDBC paths on secondary screens.
 
+See the [C4 component view and source map](../architecture/c4-component.md) for code links, runtime boundaries and remaining exceptions.
+
 ```mermaid
 flowchart TB
     subgraph Presentation["Presentation Layer - JavaFX Controllers and Views"]
@@ -52,9 +54,11 @@ flowchart TB
     IntroEmp --> Facade
     ProjDetail --> Facade
     ProjDetail --> Adapter
-    Adapter --> Facade
+    %% Adapter wraps returned GanttData; it does not call the Facade.
     ProjSummary --> Facade
     AddTask --> Facade
+    AddTask --> TaskRepo
+    ProjDetail --> TaskRepo
     OtherCtrl --> ClientRepo
     OtherCtrl --> EmpRepo
     LoginCtrl --> AuthRepo
@@ -87,6 +91,7 @@ flowchart TB
 
     LegacyScreens -.->|"direct JDBC legacy"| Conn
     IntroAdmin -.->|"getAdminName legacy JDBC"| Conn
+    IntroEmp -.->|"getEmployeeName legacy JDBC"| Conn
 
     Conn --> DB
 ```

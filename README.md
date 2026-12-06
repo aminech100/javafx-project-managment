@@ -11,10 +11,12 @@ A desktop Project Management System built with **Java 17**, **JavaFX 17**, **JFo
 
 The application supports two user roles (**Admin** and **Employee**) to manage:
 - **Projects** (creation, timeline, client assignment, Gantt visualization)
-- **Tasks** (creation, inline progress editing, assignment, deletion, lifecycle transitions)
+- **Tasks** (creation, inline progress editing and deletion in the JavaFX workflows)
 - **Clients** and **Employees**
 
-The refactoring focused on eliminating legacy technical debt (raw JDBC inside controllers, 8-parameter telescoping constructor, JavaFX property coupling in domain entities, missing test suite) by introducing **Maven**, **Repository abstractions (DIP)**, **six Gang of Four (GoF) design patterns**, and **automated JUnit 5 + Mockito tests**.
+Task assignment is implemented and tested at the service/repository level; no JavaFX caller is currently verified. State lifecycle transitions exist in the domain model and do not imply automatic persistence or complete UI integration.
+
+The refactoring focused on eliminating legacy technical debt (raw JDBC inside controllers, 8-parameter telescoping constructor, JavaFX property coupling in domain entities, missing test suite) by introducing **Maven**, **Repository abstractions (DIP)**, **seven Gang of Four (GoF) design patterns**, and **automated JUnit 5 + Mockito tests**.
 
 ---
 
@@ -94,6 +96,8 @@ A separate `mysql-integration` job uses Docker Compose, temporary masked credent
 ---
 
 ## 5. Architecture & Seven GoF Design Patterns
+
+Read the [architecture guide](docs/architecture/README.md) for C4 views, 4+1 scenarios, quality evidence and ADRs, including the distinction between locally validated Docker tests and pending hosted integration CI.
 
 Diagrams are maintained in [`docs/diagrams/`](docs/diagrams/):
 - [Layered Architecture Diagram](docs/diagrams/architecture.md)
