@@ -87,6 +87,8 @@ mvn test -Dtest=TaskBuilderTest,TaskLeafMetricsTest,ProjectCompositeTest,Project
 ### Continuous Integration (GitHub Actions)
 Every push and pull request targeting `develop` automatically runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `ubuntu-24.04` with **Temurin JDK 17**, **Xvfb** (virtual display for JavaFX UI tests), `-Dprism.order=sw -Depmt.mysql.integration=false clean test`, and uploads `maven-test.log` + `target/surefire-reports/` as workflow artifacts.
 
+A separate `mysql-integration` job uses Docker Compose, temporary masked credentials and a fresh MySQL database to execute the 19 opt-in cases. It verifies health/schema initialization, rejects skipped or missing cases, uploads `mysql-integration-results`, and cleans up only its own Compose project. See [Docker integration CI](docs/docker.md#separate-mysql-integration-ci-job). Report its results separately from the default suite.
+
 > **Note on opt-in MySQL integration tests:** `MySqlProjectCreationIntegrationTest`, `MySqlTaskAssignmentIntegrationTest`, and `MySqlTaskStateIntegrationTest` are explicitly skipped when `-Depmt.mysql.integration=false` (default when no local test DB is configured).
 
 ---

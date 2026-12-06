@@ -102,7 +102,19 @@ Run the unchanged default suite separately:
 mvn -Dprism.order=sw -Depmt.mysql.integration=false test
 ```
 
-JavaFX tests need a display (Xvfb on headless Linux). Existing GitHub CI remains unchanged and keeps real MySQL integration opt-in; this local Compose file does not add a CI database service.
+JavaFX tests need a display (Xvfb on headless Linux). The default `build-and-test` CI job is unchanged and still skips the real MySQL cases.
+
+## Separate MySQL integration CI job
+
+The `mysql-integration` job in [ci.yml](../.github/workflows/ci.yml) runs independently on Ubuntu 24.04 with Temurin Java 17 and Maven dependency caching. It uses this same Compose file and pinned image; Java and Maven remain on the runner host, and no JavaFX GUI is containerized.
+
+Each workflow run/attempt gets its own `epmt-ci-<run-id>-<attempt>` project and fresh database volume. The job generates separate random application/root passwords, masks them before sharing them between steps through `GITHUB_ENV`, and uses a non-root application user. JDBC connects to `localhost:3307`; no repository/production database secrets are needed.
+
+After `docker compose config --quiet` and health-aware startup, the job verifies all seven tables and `lower_case_table_names=1`. Maven selects exactly the three opt-in integration classes shown above, with `-Depmt.mysql.integration=true`. A Surefire XML check requires **7 + 9 + 3 = 19 cases, zero failures, zero errors and zero skips**, and rejects missing or unexpected suites. Compilation, startup, schema or test failures fail the job.
+
+The `mysql-integration-results` artifact retains the Maven console log, Surefire XML files and available failure diagnostics for 14 days. Diagnostics redact the generated passwords and avoid full environment/configuration dumps. Cleanup runs even after failure and uses only this job's unique Compose project; it removes that project's containers/network without volume deletion or global Docker pruning. The disposable GitHub-hosted runner ultimately discards its own volume.
+
+Report the jobs separately: the default suite has its expected MySQL skips, while this job must execute all 19 database cases. Local validation is not evidence of a successful hosted CI run; that requires publishing the reviewed workflow and inspecting its actual Actions run.
 
 If Docker cannot start, report that limitation rather than treating syntax validation as a running database. Check port conflicts, Docker Desktop Linux-container mode and access to the repository bind mount. Do not publish credentials or full environment dumps while troubleshooting.
 
